@@ -13,7 +13,9 @@ import 'package:aves/theme/durations.dart';
 import 'package:aves/theme/icons.dart';
 import 'package:aves/utils/android_file_utils.dart';
 import 'package:aves/utils/file_utils.dart';
+import 'package:aves/widgets/about/about_mobile_page.dart';
 import 'package:aves/widgets/about/about_page.dart';
+import 'package:aves/widgets/manual_folders.dart';
 import 'package:aves/widgets/collection/collection_page.dart';
 import 'package:aves/widgets/common/basic/text/outlined.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
@@ -117,6 +119,7 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
     final drawerItems = <Widget>[
       _buildHeader(context),
       _buildHomeLink(),
+      const ManualFolders(),
       ..._buildTypeLinks(),
       _buildAlbumLinks(context),
       ..._buildPageLinks(context),
@@ -124,6 +127,15 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
         const Divider(),
         binTile(context),
       ],
+      ListTile(
+        leading: const Icon(Icons.info_outline),
+        title: const Text('Legal notices'),
+        onTap: () {
+          final navigator = Navigator.of(context);
+          navigator.pop();
+          navigator.push(MaterialPageRoute<void>(builder: (_) => const NoticesPage()));
+        },
+      ),
       if (!kReleaseMode) ...[
         const Divider(),
         debugTile,

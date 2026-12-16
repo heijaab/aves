@@ -122,6 +122,9 @@
         android:roundIcon="@drawable/h_gallery"
         android:supportsRtl="true"
         tools:targetApi="33">
+        <activity android:name=".FolderLockActivity" android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"

@@ -132,6 +132,17 @@ open class MainActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
 
         val messenger = flutterEngine.dartExecutor
+        MethodChannel(messenger, "hgallery/folders").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "list" -> result.success(getSharedPreferences("manual_folders", 0).all
+                    .filterKeys { it.startsWith("tree:") }.mapKeys { it.key.removePrefix("tree:") })
+                "open" -> {
+                    startActivity(Intent(this, FolderLockActivity::class.java).putExtra("folder", call.arguments as? String))
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
 
         // notification: platform -> dart
         analysisStreamHandler = AnalysisStreamHandler().apply {

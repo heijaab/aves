@@ -18,6 +18,7 @@ import 'package:aves/widgets/filter_grids/common/action_delegates/album_set.dart
 import 'package:aves/widgets/filter_grids/common/enums.dart';
 import 'package:aves/widgets/filter_grids/common/filter_nav_page.dart';
 import 'package:aves/widgets/filter_grids/common/section_keys.dart';
+import 'package:aves/widgets/manual_folders.dart';
 import 'package:aves_model/aves_model.dart';
 import 'package:collection/collection.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,7 +36,10 @@ class AlbumListPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MultiProvider(
+    return Column(
+      children: [
+        const ManualFolders(compact: true),
+        Expanded(child: MultiProvider(
       providers: [
         ChangeNotifierProvider<FilterGrouping>.value(value: albumGrouping),
         FilterGroupProvider(initialValue: initialGroup),
@@ -88,6 +92,8 @@ class AlbumListPage extends StatelessWidget {
           );
         },
       ),
+        )),
+      ],
     );
   }
 
