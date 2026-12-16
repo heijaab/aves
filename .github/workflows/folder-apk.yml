@@ -44,3 +44,14 @@ jobs:
           name: H-Gallery-v6-arm64
           path: H-Gallery-v6-arm64.apk
           if-no-files-found: error
+  inference:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: |
+          bash scripts/hg-models.sh
+          python -m pip install -q onnxruntime==1.20.0 numpy==1.26.4
+          python scripts/model_check.py

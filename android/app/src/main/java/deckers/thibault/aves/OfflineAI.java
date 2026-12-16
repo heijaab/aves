@@ -66,7 +66,7 @@ public final class OfflineAI implements MethodChannel.MethodCallHandler {
         OrtSession s=sessions.get(name);
         if(s==null){
             try(android.content.res.AssetFileDescriptor fd=app.getAssets().openFd("hg/"+name+".onnx");
-                FileInputStream in=fd.createInputStream();
+                FileInputStream in=new FileInputStream(fd.getFileDescriptor());
                 OrtSession.SessionOptions opts=new OrtSession.SessionOptions()){
                 opts.setIntraOpNumThreads(2);opts.setInterOpNumThreads(1);
                 opts.setMemoryPatternOptimization(false);
