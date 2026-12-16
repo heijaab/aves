@@ -23,13 +23,14 @@ final class FolderCipher {
         byte[] b = new byte[32]; in.readFully(b); return b;
     }
     private final SecretKey key;
+    private final Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
     FolderCipher(byte[] master, byte[] id) throws Exception {
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(master, "HmacSHA256"));
         key = new SecretKeySpec(mac.doFinal(id), "AES");
     }
     private byte[] crypt(int mode, long number, byte[] b, int n) throws Exception {
-        Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+        Cipher c = cipher;
         byte[] nonce = java.nio.ByteBuffer.allocate(12).putInt(MAGIC).putLong(number).array();
         c.init(mode, key, new GCMParameterSpec(128, nonce));
         return c.doFinal(b, 0, n);

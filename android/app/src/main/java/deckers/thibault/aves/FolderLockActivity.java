@@ -31,24 +31,59 @@ public final class FolderLockActivity extends Activity {
     private final List<Item> plain=new ArrayList<>(), sealed=new ArrayList<>();
     private byte[] salt;
     private static final class Item {
-        Uri parent, uri; String name; long size;
+        Uri parent, uri; String name, original; long size;
         Item(Uri p, Uri u, String n, long s){ parent=p; uri=u; name=n; size=s; }
     }
     private String token(){return Base64.encodeToString(salt,Base64.NO_WRAP|Base64.URL_SAFE);}
-    private void page(String title, String info) {
-        LinearLayout box=new LinearLayout(this);
-        int pad=(int)(24*getResources().getDisplayMetrics().density);
-        box.setOrientation(LinearLayout.VERTICAL); box.setPadding(pad,pad*3,pad,pad*2);
-        box.setId(android.R.id.list);
-        TextView heading=new TextView(this); heading.setText(title); heading.setTextSize(24);
-        heading.setTextColor(Color.rgb(50,56,105)); box.addView(heading);
-        status=new TextView(this); status.setText(info); status.setTextSize(16);
-        status.setPadding(0,pad,0,pad); box.addView(status);
-        ScrollView scroll=new ScrollView(this); scroll.addView(box); setContentView(scroll);
+    private LinearLayout box;
+    private ProgressBar progress;
+    private int ink, secondary, accent, panel;
+    private boolean dark;
+    private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    private android.graphics.drawable.GradientDrawable bg(int color,int radius){
+        android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();
+        d.setColor(color); d.setCornerRadius(dp(radius)); return d;
     }
-    private void add(View v){((LinearLayout)findViewById(android.R.id.list)).addView(v);}
-    private void button(String text, Runnable click){
-        Button b=new Button(this); b.setText(text); b.setAllCaps(false); b.setOnClickListener(v->click.run()); add(b);
+    private void add(View v){
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.bottomMargin=dp(12); box.addView(v,lp);
+    }
+    private TextView text(String s,int size,int color,boolean bold){
+        TextView t=new TextView(this); t.setText(s);t.setTextSize(size);t.setTextColor(color);
+        t.setGravity(Gravity.CENTER); t.setLineSpacing(dp(2),1);
+        if(bold)t.setTypeface(android.graphics.Typeface.create("sans-serif-medium",0));
+        add(t);return t;
+    }
+    private void page(String title,String info){
+        dark=(getResources().getConfiguration().uiMode & 48)==32;
+        ink=dark?0xfff5f3ff:0xff191a30; secondary=dark?0xffc5c6dc:0xff505369;
+        accent=dark?0xffb7bfff:0xff4154d9; panel=dark?0xff25273c:0xffffffff;
+        int canvas=dark?0xff121322:0xfff3f4ff;
+        ScrollView scroll=new ScrollView(this); scroll.setBackgroundColor(canvas);scroll.setFillViewport(true);
+        scroll.setOnApplyWindowInsetsListener((v,w)->{
+            v.setPadding(w.getSystemWindowInsetLeft(),w.getSystemWindowInsetTop(),
+                w.getSystemWindowInsetRight(),w.getSystemWindowInsetBottom());return w;
+        });
+        box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER); box.setPadding(dp(24),dp(28),dp(24),dp(24));
+        scroll.addView(box);setContentView(scroll);
+        ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.h_gallery);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(64),dp(64));lp.bottomMargin=dp(12);
+        box.addView(logo,lp);
+        text("H Gallery",15,accent,true);
+        text(title,25,ink,true);
+        status=text(info,15,secondary,false);
+        status.setPadding(dp(8),0,dp(8),dp(6));
+        box.setAlpha(0f);box.setTranslationY(dp(10));
+        box.animate().alpha(1f).translationY(0).setDuration(180).start();
+    }
+    private Button button(String title,Runnable click){
+        boolean subdued=title.equals("Cancel")||title.equals("Use PIN");
+        Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextSize(16);
+        b.setMinHeight(dp(52));b.setTextColor(subdued?accent:Color.WHITE);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x338d91ff),bg(subdued?panel:0xff4555d9,22),null));
+        b.setOnClickListener(v->click.run()); add(b);return b;
     }
     @Override protected void onCreate(Bundle saved){
         super.onCreate(saved);
@@ -58,7 +93,15 @@ public final class FolderLockActivity extends Activity {
         String path=getIntent().getStringExtra("album");
         if(path!=null){selectAlbum(path);return;}
         String uri=getIntent().getStringExtra("folder");
-        if(uri==null) pick(); else inspect(Uri.parse(uri));
+        if(uri==null) pick(); else {
+            requestedId=DocumentsContract.getTreeDocumentId(Uri.parse(uri));
+            for(UriPermission permission:getContentResolver().getPersistedUriPermissions()){
+                if(permission.getUri().toString().equals(uri)&&permission.isReadPermission()&&permission.isWritePermission()){
+                    inspect(permission.getUri());return;
+                }
+            }
+            picker();
+        }
     }
     private String requestedId;
     private static final String AUTHORITY="com.android.externalstorage.documents";
@@ -69,6 +112,17 @@ public final class FolderLockActivity extends Activity {
             requestedId=path.substring(9).replaceFirst("/",":");
         if(requestedId==null || requestedId.endsWith(":") || path.contains("/../")){
             message("Choose an individual local album.");return;
+        }
+        if(Build.VERSION.SDK_INT>=30 && requestedId.equalsIgnoreCase("primary:Download")){
+            page("Choose a subfolder","Android protects the main Download folder. Select a folder below to lock just its contents. For loose files, move them into a subfolder first.");
+            File[] dirs=new File(path).listFiles(f->f.isDirectory()&&!f.isHidden());
+            if(dirs!=null){
+                Arrays.sort(dirs,Comparator.comparing(File::getName,String.CASE_INSENSITIVE_ORDER));
+                for(File d:dirs)button(d.getName(),()->selectAlbum(d.getAbsolutePath()));
+            }
+            button("Browse other folders",()->{requestedId=null;picker();});
+            button("Cancel",this::finish);
+            return;
         }
         Uri target=DocumentsContract.buildTreeDocumentUri(AUTHORITY,requestedId);
         for(UriPermission grant:getContentResolver().getPersistedUriPermissions()){
@@ -144,36 +198,57 @@ public final class FolderLockActivity extends Activity {
         }
     }
     private EditText field(String hint){
-        EditText e=new EditText(this); e.setHint(hint);
+        EditText e=new EditText(this);e.setHint(hint);e.setTextColor(ink);e.setHintTextColor(secondary);
+        e.setSingleLine(true);e.setGravity(Gravity.CENTER);e.setTextSize(18);
         e.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD);
         e.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);
+        e.setBackground(bg(panel,18)); e.setMinHeight(dp(56));e.setPadding(dp(14),0,dp(14),0);
+        e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(64)});
         add(e);return e;
+    }
+    private boolean strongAuth(){
+        if(Build.VERSION.SDK_INT<30)return false;
+        android.hardware.biometrics.BiometricManager m=getSystemService(android.hardware.biometrics.BiometricManager.class);
+        return m!=null&&m.canAuthenticate(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)==0;
     }
     private void prompt(){
         if(isDestroyed()||isFinishing())return;
-        if(sealed.isEmpty()&&plain.isEmpty()){prefs.edit().remove("tree:"+tree).apply();message("No files found. If this was a locked folder, check your backup and permission.");return;}
+        if(sealed.isEmpty()&&plain.isEmpty()){prefs.edit().remove("tree:"+tree).apply();message("No files found. Check the folder and access permissions.");return;}
         boolean unlock=!sealed.isEmpty();
         if(unlock)prefs.edit().putString("tree:"+tree,plain.isEmpty()?label:"Mixed • "+label).apply();
         else prefs.edit().remove("tree:"+tree).apply();
-        page(label,unlock ? "Unlock "+sealed.size()+" encrypted files. This restores readable copies in place until you manually lock again. Existing files are never overwritten." :
-            "Lock "+plain.size()+" files, including subfolders. Verified encrypted files will replace the originals. Folder names remain visible. Keep a separate backup and remember the PIN. There is no PIN reset. New files added later are not encrypted automatically.");
-        EditText pin=field(unlock?"Folder PIN":"New PIN • 8 or more digits");
+        boolean fingerprint=unlock&&strongAuth()&&prefs.contains("bio:"+token());
+        page(unlock?"Unlock folder":"Lock folder",label+"  •  "+(unlock?sealed.size():plain.size())+" files\n\n"+
+            (unlock?"Files will stay readable until you lock them again.":
+             "Includes subfolders. Encryption replaces the originals. Keep a backup and remember your PIN. There is no reset. Files added later stay readable."));
+        if(fingerprint)button("Unlock with fingerprint",this::biometric);
+        EditText pin=field(unlock?"Folder PIN":"New PIN • 8–64 digits");
         EditText confirm=unlock?null:field("Repeat PIN");
         CheckBox bio=new CheckBox(this);
-        if(!unlock&&Build.VERSION.SDK_INT>=30){
-            bio.setText("Also allow strong biometrics (e.g. fingerprint)"); add(bio);
+        if(!unlock&&strongAuth()){
+            bio.setText("Enable fingerprint or strong biometrics");bio.setTextColor(ink);
+            bio.setChecked(prefs.getBoolean("preferBio",false));add(bio);
         }
-        button(unlock?"Unlock folder":"Encrypt and lock",()->{
+        Button submit=button(unlock?"Unlock with PIN":"Lock folder",()->{
             String code=pin.getText().toString();
             if(!code.matches("[0-9]{8,64}")||(!unlock&&!code.equals(confirm.getText().toString()))){
-                pin.setError(unlock?"Enter your PIN":"Enter 8–64 digits and match both PINs");return;
+                pin.setError(unlock?"Enter the folder PIN":"Use 8–64 matching digits");pin.requestFocus();return;
             }
             boolean useBio=bio.isChecked();
-            pin.setText(""); if(confirm!=null)confirm.setText("");
+            if(!unlock)prefs.edit().putBoolean("preferBio",useBio).apply();
+            pin.setText("");if(confirm!=null)confirm.setText("");
+            getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(pin.getWindowToken(),0);
             run(code.toCharArray(),null,useBio);
         });
-        if(unlock&&Build.VERSION.SDK_INT>=30&&prefs.contains("bio:"+token()))button("Unlock with fingerprint",this::biometric);
+        EditText last=unlock?pin:confirm;
+        last.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        last.setOnEditorActionListener((v,id,event)->{
+            if(id!=android.view.inputmethod.EditorInfo.IME_ACTION_DONE)return false;
+            submit.performClick();return true;
+        });
         button("Cancel",this::finish);
+        if(fingerprint&&!bioTried)box.post(()->{if(!isFinishing()&&!isDestroyed()&&!busy)biometric();});
+        else pin.requestFocus();
     }
     private void enroll(byte[] key)throws Exception{
         String alias="hg."+token();
@@ -191,13 +266,15 @@ public final class FolderLockActivity extends Activity {
     private javax.crypto.spec.OAEPParameterSpec oaep(){
         return new javax.crypto.spec.OAEPParameterSpec("SHA-256","MGF1",java.security.spec.MGF1ParameterSpec.SHA1,javax.crypto.spec.PSource.PSpecified.DEFAULT);
     }
+    private boolean bioTried;
     private void biometric(){
+        bioTried=true;
         try{
             String wrapped=prefs.getString("bio:"+token(),"");
             KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);
             Cipher c=Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
             c.init(Cipher.DECRYPT_MODE,ks.getKey("hg."+token(),null),oaep());
-            new BiometricPrompt.Builder(this).setTitle("Unlock folder")
+            new BiometricPrompt.Builder(this).setTitle("Unlock folder").setSubtitle(label)
                 .setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)
                 .setNegativeButton("Use PIN",getMainExecutor(),(d,w)->{}).build()
                 .authenticate(new BiometricPrompt.CryptoObject(c),new CancellationSignal(),getMainExecutor(),new BiometricPrompt.AuthenticationCallback(){
@@ -209,7 +286,7 @@ public final class FolderLockActivity extends Activity {
                 });
         }catch(Exception e){usePin();}
     }
-    private void usePin(){Toast.makeText(this,"Use the folder PIN instead",Toast.LENGTH_SHORT).show();}
+    private void usePin(){if(isFinishing()||isDestroyed())return; Toast.makeText(this,"Use the folder PIN instead",Toast.LENGTH_SHORT).show();}
 
     private InputStream input(Uri uri)throws Exception{
         return new BufferedInputStream(Objects.requireNonNull(getContentResolver().openInputStream(uri)),65536);
@@ -229,14 +306,16 @@ public final class FolderLockActivity extends Activity {
     }
     private void transform(Item item,byte[] key,boolean unlock)throws Exception{
         String name=UUID.randomUUID()+EXT;
-        if(unlock)try(InputStream in=input(item.uri)){name=FolderCipher.read(in,null,key,salt);}
+        if(unlock)name=Objects.requireNonNull(item.original);
         ContentResolver resolver=getContentResolver();
         Uri temp=Objects.requireNonNull(DocumentsContract.createDocument(resolver,item.parent,"application/octet-stream","."+UUID.randomUUID()+".hgt"));
         boolean committed=false;
         try{
             MessageDigest md=MessageDigest.getInstance("SHA-256");
             try(InputStream in=input(item.uri); OutputStream out=new BufferedOutputStream(Objects.requireNonNull(resolver.openOutputStream(temp,"wt")),65536)){
-                if(unlock)FolderCipher.read(in,new DigestOutputStream(out,md),key,salt);
+                if(unlock){
+                    if(!name.equals(FolderCipher.read(in,new DigestOutputStream(out,md),key,salt)))throw new IOException();
+                }
                 else FolderCipher.write(new DigestInputStream(in,md),out,key,salt,item.name,item.size);
             }
             byte[] expected=md.digest();
@@ -267,7 +346,12 @@ public final class FolderLockActivity extends Activity {
         busy=true;
         boolean unlock=!sealed.isEmpty();
         List<Item> files=unlock?sealed:plain;
-        page(label,"Keep this screen open. Do not edit the folder while processing.");
+        page(unlock?"Unlocking folder":"Locking folder",label+"\nPreparing files…");
+        progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(files.size());progress.setIndeterminate(true);
+        progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
+        add(progress);
+        text("Keep this screen open and leave the folder unchanged.",14,secondary,false);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         new Thread(()->{
             byte[] key=supplied;
@@ -275,19 +359,26 @@ public final class FolderLockActivity extends Activity {
             String result;
             String pref="tree:"+tree;
             boolean enrolled=false;
+            boolean preflight=unlock;
             try{
                 if(key==null)key=FolderCipher.derive(pin,salt);
                 if(useBio)try{enroll(key);enrolled=true;}catch(Exception ignored){}
                 if(unlock){
-                    for(Item item:files)try(InputStream check=input(item.uri)){FolderCipher.read(check,null,key,salt);}
+                    for(Item item:files)try(InputStream check=new BufferedInputStream(Objects.requireNonNull(getContentResolver().openInputStream(item.uri)),4096)){
+                        item.original=FolderCipher.read(check,null,key,salt);
+                    }
                 }
+                preflight=false;
                 if(!prefs.edit().putString(pref,"Processing • "+label).commit())throw new IOException();
                 for(Item item:files){
                     if(isFinishing()||isDestroyed())throw new IOException();
-                    final int number=done+1;
-                    runOnUiThread(()->status.setText("Verifying file "+number+" of "+files.size()+"\nKeep this screen open."));
                     transform(item,key,unlock);
                     done++;
+                    final int count=done,total=files.size();
+                    if(count==1||count==total||count%Math.max(1,total/100)==0)runOnUiThread(()->{
+                        progress.setIndeterminate(false);progress.setProgress(count,true);
+                        status.setText(label+"\n"+count+" of "+total+" verified  •  "+(100L*count/total)+"%");
+                    });
                 }
                 if(unlock){
                     sealed.clear();plain.clear();
@@ -304,6 +395,16 @@ public final class FolderLockActivity extends Activity {
                     result="Locked and verified "+done+" files. Keep the PIN and the .hgv3 files."+ (useBio&&!enrolled?" Biometrics unavailable. Use your PIN.":"");
                 }
             }catch(Exception e){
+                if(preflight && e instanceof javax.crypto.AEADBadTagException){
+                    runOnUiThread(()->{
+                        busy=false;
+                        if(isDestroyed()||isFinishing())return;
+                        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                        prompt();
+                        status.setText(label+"\nPIN or file verification failed. No files were changed.");
+                    });
+                    return;
+                }
                 if(done>0||!unlock)prefs.edit().putString(pref,"Check folder • "+label).commit();
                 result="Stopped after "+done+" files. Check the PIN, available space, access and conflicting names. Some files may still be readable. Keep all .hgv3 files and select this folder again to recover them.";
             }finally{

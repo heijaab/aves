@@ -323,7 +323,7 @@ class _AvesAppState extends State<AvesApp> with WidgetsBindingObserver {
                                   source: _mediaStoreSource,
                                   child: child,
                                 ),
-                                onGenerateTitle: (context) => context.l10n.appName,
+                                title: 'H Gallery',
                                 theme: lightTheme,
                                 darkTheme: darkTheme,
                                 themeMode: themeBrightness.appThemeMode,
