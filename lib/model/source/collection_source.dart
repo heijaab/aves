@@ -49,6 +49,7 @@ mixin SourceBase {
   AvesEntry? getEntryById(int id);
 
   Set<AvesEntry> get allEntries;
+  Set<String> get selectableFolders;
 
   Set<AvesEntry> get visibleEntries;
 
@@ -92,6 +93,9 @@ abstract class CollectionSource with SourceBase, AlbumMixin, CountryMixin, Place
         final newlyVisibleFilters = oldHiddenFilters.whereNot(settings.hiddenFilters.contains).toSet();
         _onFilterVisibilityChanged(newlyVisibleFilters);
       }
+    });
+    settings.updateStream.where((event) => event.key == SettingKeys.visibleFoldersKey).listen((_) {
+      _onFilterVisibilityChanged({});
     });
     vaults.lockStateChangeNotifier.addListener(_onVaultsChanged);
   }
@@ -156,12 +160,19 @@ abstract class CollectionSource with SourceBase, AlbumMixin, CountryMixin, Place
     ...vaults.vaultDirectories.where(vaults.isLocked).map((v) => StoredAlbumFilter(v, null)),
   };
 
+  @override
+  Set<String> get selectableFolders {
+    final hidden = {..._getAppHiddenFilters(), TrashFilter.instance};
+    return _entriesById.values.where((entry) => !hidden.any((f) => f.test(entry))).map((entry) => entry.directory).nonNulls.toSet();
+  }
+
   Iterable<AvesEntry> _applyHiddenFilters(Iterable<AvesEntry> entries) {
     final hiddenFilters = {
       TrashFilter.instance,
       ..._getAppHiddenFilters(),
     };
-    return entries.where((entry) => !hiddenFilters.any((filter) => filter.test(entry)));
+    final folders = settings.visibleFolders;
+    return entries.where((entry) => (folders == null || folders.contains(entry.directory)) && !hiddenFilters.any((filter) => filter.test(entry)));
   }
 
   Iterable<AvesEntry> _applyTrashFilter(Iterable<AvesEntry> entries) {

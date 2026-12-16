@@ -39,6 +39,7 @@ class PrivacySection extends SettingsSection {
   Future<List<SettingsTile>> tiles(BuildContext context) async {
     return [
       SettingsTilePermissions(),
+      SettingsTileVisibleFolders(),
       SettingsTilePrivacyHiddenItems(),
       if (!settings.useTvLayout) SettingsTilePrivacyStorageAccess(),
       if (!settings.useTvLayout) SettingsTilePrivacyEnableBin(),
@@ -179,4 +180,88 @@ class SettingsTilePrivacyStorageAccess extends SettingsTile {
     routeName: StorageAccessPage.routeName,
     builder: (context) => const StorageAccessPage(),
   );
+}
+
+class SettingsTileVisibleFolders extends SettingsTile {
+  @override
+  List<String> get settingKeys => [SettingKeys.visibleFoldersKey];
+
+  @override
+  String title(BuildContext context) => 'Folder visibility';
+
+  @override
+  Widget build(BuildContext context) => SettingsSubPageTile(
+    title: title,
+    routeName: '/settings/visible-folders',
+    builder: (context) => const _FolderPage(),
+  );
+}
+
+class _FolderPage extends StatefulWidget {
+  const _FolderPage();
+
+  @override
+  State<_FolderPage> createState() => _FolderPageState();
+}
+
+class _FolderPageState extends State<_FolderPage> {
+  final _selected = settings.visibleFolders ?? <String>{};
+  bool _enabled = settings.visibleFolders != null;
+
+  @override
+  Widget build(BuildContext context) {
+    final source = context.read<CollectionSource>();
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Folder visibility'),
+        actions: [
+          TextButton(
+            onPressed: () {
+              settings.visibleFolders = _enabled ? _selected : null;
+              Navigator.of(context).pop();
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          SwitchListTile(
+            title: const Text('Show selected folders only'),
+            subtitle: Text(_enabled ? '${_selected.length} selected. Choose subfolders separately.' : 'Show all visible folders'),
+            value: _enabled,
+            onChanged: (value) => setState(() => _enabled = value),
+          ),
+          if (_enabled)
+            Expanded(
+              child: ListenableBuilder(
+                listenable: vaults.lockStateChangeNotifier,
+                builder: (context, child) {
+                  final paths = source.selectableFolders.toList()..sort();
+                  if (paths.isEmpty) return const Center(child: Text('No visible media folders'));
+                  return ListView.builder(
+                    itemCount: paths.length,
+                    itemBuilder: (context, index) {
+                      final path = paths[index];
+                      return CheckboxListTile(
+                        title: Text(path.split('/').last),
+                        subtitle: Text(path),
+                        value: _selected.contains(path),
+                        onChanged: (checked) => setState(() {
+                          if (checked == true) {
+                            _selected.add(path);
+                          } else {
+                            _selected.remove(path);
+                          }
+                        }),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

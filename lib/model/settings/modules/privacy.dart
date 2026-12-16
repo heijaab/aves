@@ -3,6 +3,16 @@ import 'package:aves/model/settings/modules/history.dart';
 import 'package:aves_model/aves_model.dart';
 
 mixin PrivacySettings on SettingsAccess, HistorySettings {
+  // The marker distinguishes an empty selection from unrestricted browsing.
+  Set<String>? get visibleFolders {
+    final values = getStringList(SettingKeys.visibleFoldersKey);
+    if (values == null || values.isEmpty) return null;
+    return values.skip(1).toSet();
+  }
+
+  set visibleFolders(Set<String>? folders) =>
+      set(SettingKeys.visibleFoldersKey, folders == null ? <String>[] : ['selected', ...folders]);
+
   Set<CollectionFilter> get hiddenFilters => (getStringList(SettingKeys.hiddenFiltersKey) ?? []).map(CollectionFilter.fromJson).nonNulls.toSet();
 
   set hiddenFilters(Set<CollectionFilter> newValue) => set(SettingKeys.hiddenFiltersKey, newValue.map((filter) => filter.toJsonString()).toList());

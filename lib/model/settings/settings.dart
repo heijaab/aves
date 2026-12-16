@@ -470,6 +470,7 @@ class Settings
           case SettingKeys.bottomNavigationActionsKey:
           case SettingKeys.collectionBurstPatternsKey:
           case SettingKeys.pinnedFiltersKey:
+          case SettingKeys.visibleFoldersKey:
           case SettingKeys.hiddenFiltersKey:
           case SettingKeys.deactivatedHiddenFiltersKey:
           case SettingKeys.collectionBrowsingQuickActionsKey:
