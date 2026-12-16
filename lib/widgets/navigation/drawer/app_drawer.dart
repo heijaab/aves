@@ -11,7 +11,6 @@ import 'package:aves/model/source/tag.dart';
 import 'package:aves/services/common/services.dart';
 import 'package:aves/theme/durations.dart';
 import 'package:aves/theme/icons.dart';
-import 'package:aves/theme/styles.dart';
 import 'package:aves/utils/android_file_utils.dart';
 import 'package:aves/utils/file_utils.dart';
 import 'package:aves/widgets/about/about_page.dart';
@@ -19,7 +18,6 @@ import 'package:aves/widgets/collection/collection_page.dart';
 import 'package:aves/widgets/common/basic/text/outlined.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
 import 'package:aves/widgets/common/extensions/media_query.dart';
-import 'package:aves/widgets/common/identity/aves_logo.dart';
 import 'package:aves/widgets/debug/app_debug_page.dart';
 import 'package:aves/widgets/explorer/page.dart';
 import 'package:aves/widgets/filter_grids/albums_page.dart';
@@ -164,7 +162,7 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
 
   Widget _buildHeader(BuildContext context) {
     final l10n = context.l10n;
-    final appName = l10n.appName;
+    const appName = 'H Gallery';
 
     Future<void> goTo(String routeName, WidgetBuilder pageBuilder) async {
       Navigator.maybeOf(context)?.pop();
@@ -207,15 +205,15 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
                   spacing: 16,
                   crossAxisAlignment: .center,
                   children: [
-                    const AvesLogo(size: 48),
+                    Image.asset('assets/h_gallery.webp', width: 48, height: 48, excludeFromSemantics: true),
                     OutlinedText(
                       textSpans: [
                         TextSpan(
                           text: appName,
-                          style: AStyles.appNameStyle(context, appName).copyWith(
+                          style: Theme.of(context).textTheme.headlineMedium!.copyWith(
                             color: Colors.white,
-                            fontSize: 38,
-                            fontWeight: .w300,
+                            fontSize: 32,
+                            fontWeight: .w700,
                           ),
                         ),
                       ],
