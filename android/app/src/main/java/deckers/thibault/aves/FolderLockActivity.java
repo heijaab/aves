@@ -107,7 +107,8 @@ public final class FolderLockActivity extends Activity {
                 if(Document.MIME_TYPE_DIR.equals(c.getString(2))){scan(child,depth+1);continue;}
                 if(c.isNull(3))throw new IOException();
                 Item item=new Item(parent,DocumentsContract.buildDocumentUriUsingTree(tree,child),name,c.getLong(3));
-                if(name.endsWith(EXT))sealed.add(item);else plain.add(item);
+                if(name.endsWith(EXT))sealed.add(item);
+                else plain.add(item);
             }
         }
     }
@@ -258,6 +259,9 @@ public final class FolderLockActivity extends Activity {
                     done++;
                 }
                 if(unlock){
+                    sealed.clear();plain.clear();
+                    scan(DocumentsContract.getTreeDocumentId(tree),0);
+                    if(!sealed.isEmpty())throw new IOException();
                     prefs.edit().remove(pref).remove("bio:"+token()).commit();
                     try{KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);ks.deleteEntry("hg."+token());}catch(Exception ignored){}
                     result="Unlocked "+done+" files. They stay readable until you manually lock again.";

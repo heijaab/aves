@@ -15,6 +15,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: |
+          javac -encoding UTF-8 -d "$RUNNER_TEMP" android/app/src/main/java/deckers/thibault/aves/FolderCipher.java scripts/FolderCipherCheck.java
+          java -cp "$RUNNER_TEMP" deckers.thibault.aves.FolderCipherCheck
           cp flavors/pubspec_libre.lock pubspec.lock
           sed 's/flutter: 3.50.2$/flutter: 3.50.3/' flavors/pubspec_libre.yaml > pubspec.yaml
           ./flutterw pub get
