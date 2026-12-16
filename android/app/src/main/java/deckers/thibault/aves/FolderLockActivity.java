@@ -278,10 +278,10 @@ public final class FolderLockActivity extends Activity {
             try{
                 if(key==null)key=FolderCipher.derive(pin,salt);
                 if(useBio)try{enroll(key);enrolled=true;}catch(Exception ignored){}
-                if(!unlock)prefs.edit().putString(pref,"Processing • "+label).commit();
                 if(unlock){
                     for(Item item:files)try(InputStream check=input(item.uri)){FolderCipher.read(check,null,key,salt);}
                 }
+                if(!prefs.edit().putString(pref,"Processing • "+label).commit())throw new IOException();
                 for(Item item:files){
                     if(isFinishing()||isDestroyed())throw new IOException();
                     final int number=done+1;

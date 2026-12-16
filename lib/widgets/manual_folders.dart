@@ -2,6 +2,9 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 class const ManualFolders({super.key, final bool compact = false}) extends StatefulWidget {
+  static Set<String> _incomplete = {};
+  static bool needsCheck(String path) => _incomplete.contains(path);
+
   static final albums = ValueNotifier<Set<String>>({});
   static const _channel = MethodChannel('hgallery/folders');
 
@@ -49,6 +52,11 @@ class _ManualFoldersState extends State<ManualFolders> with WidgetsBindingObserv
       if (primary == null) return;
       final folders = await ManualFolders._channel.invokeMapMethod<String, String>('list');
       if (mounted && folders != null) {
+        ManualFolders._incomplete = folders.entries
+            .where((item) => RegExp(r'^(Mixed|Processing|Check folder) • ').hasMatch(item.value))
+            .map((item) => ManualFolders._path(item.key, primary))
+            .nonNulls
+            .toSet();
         ManualFolders.albums.value = folders.keys.map((uri) => ManualFolders._path(uri, primary)).nonNulls.toSet();
         setState(() => _folders = folders);
       }

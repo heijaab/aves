@@ -1,3 +1,4 @@
+import 'package:aves/widgets/manual_folders.dart';
 import 'dart:math';
 
 import 'package:aves/model/app_inventory.dart';
@@ -132,6 +133,7 @@ class CoveredFilterChip<T extends CollectionFilter> extends StatelessWidget {
 
   Widget _buildChip(BuildContext context, CollectionSource source) {
     final _filter = filter;
+    final incomplete = _filter is StoredAlbumFilter && ManualFolders.needsCheck(_filter.album);
     final entry = locked ? null : source.coverEntry(_filter);
     final titlePadding = min<double>(4.0, extent / 32);
     Key? chipKey;
@@ -175,7 +177,7 @@ class CoveredFilterChip<T extends CollectionFilter> extends StatelessWidget {
                               colors: [neutral, color],
                             ),
                           ),
-                          child: locked ? Icon(AIcons.locked, size: extent * .35, color: Colors.black87) : null,
+                          child: locked ? Icon(incomplete ? Icons.warning_amber_rounded : AIcons.locked, size: extent * .35, color: Colors.black87, semanticLabel: incomplete ? 'Check folder' : 'Locked') : null,
                         );
                       },
                     );

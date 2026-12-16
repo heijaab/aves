@@ -133,9 +133,10 @@ class _FilterGridSelectionBarContentState<T extends CollectionFilter, CSAD exten
           valueListenable: ManualFolders.albums,
           builder: (context, paths, child) {
             final locked = paths.contains(filter.album);
+            final check = ManualFolders.needsCheck(filter.album);
             return IconButton(
-              tooltip: locked ? 'Unlock folder' : 'Lock folder',
-              icon: Icon(locked ? Icons.lock_open : Icons.lock_outline),
+              tooltip: check ? 'Check folder' : locked ? 'Unlock folder' : 'Lock folder',
+              icon: Icon(check ? Icons.warning_amber_rounded : locked ? Icons.lock_open : Icons.lock_outline),
               onPressed: () async {
                 selection.browse();
                 await ManualFolders.openAlbum(filter.album);
