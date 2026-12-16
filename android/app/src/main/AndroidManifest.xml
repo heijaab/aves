@@ -115,7 +115,8 @@
         android:fullBackupContent="@xml/full_backup_content"
         android:fullBackupOnly="true"
         android:icon="@drawable/h_gallery"
-        android:label="H Gallery"
+        android:label="@string/h_gallery_label"
+        tools:replace="android:label"
         android:largeHeap="true"
         android:requestLegacyExternalStorage="true"
         android:roundIcon="@drawable/h_gallery"
@@ -309,7 +310,7 @@
             android:name=".ScreenSaverService"
             android:exported="true"
             android:icon="@drawable/h_gallery"
-            android:label="H Gallery"
+            android:label="@string/h_gallery_label"
             android:permission="android.permission.BIND_DREAM_SERVICE">
             <intent-filter>
                 <action android:name="android.service.dreams.DreamService" />
