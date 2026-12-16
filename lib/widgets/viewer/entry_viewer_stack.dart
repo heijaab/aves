@@ -85,7 +85,8 @@ class _EntryViewerStackState extends State<EntryViewerStack> with EntryViewContr
 
   ViewerController get viewerController => widget.viewerController;
 
-  CollectionLens? get collection => widget.collection;
+  CollectionLens? _reels;
+  CollectionLens? get collection => _reels ?? widget.collection;
 
   bool get hasCollection => collection != null;
 
@@ -112,6 +113,15 @@ class _EntryViewerStackState extends State<EntryViewerStack> with EntryViewContr
     // so it is, strictly speaking, not contained in the lens used by the viewer,
     // but it can be found by content ID
     final initialEntry = widget.initialEntry;
+    final mode = context.read<ValueNotifier<AppMode>>().value;
+    if (settings.reelsMode && !settings.useTvLayout && initialEntry.isPureVideo && mode == .main) {
+      final videos = widget.collection?.copyWith(reelsOnly: true);
+      if (videos != null && videos.sortedEntries.any((e) => e.id == initialEntry.id)) {
+        _reels = videos;
+      } else {
+        videos?.dispose();
+      }
+    }
     final entry = entries.firstWhereOrNull((entry) => entry.id == initialEntry.id) ?? entries.firstOrNull;
     // opening hero, with viewer as target
     _heroInfoNotifier.value = EntryHeroInfo(collection, entry);
@@ -165,6 +175,7 @@ class _EntryViewerStackState extends State<EntryViewerStack> with EntryViewContr
     _stopOverlayHidingTimer();
     AvesApp.lifecycleStateNotifier.removeListener(_onAppLifecycleStateChanged);
     _unregisterWidget(widget);
+    _reels?.dispose();
     super.dispose();
   }
 
@@ -219,11 +230,11 @@ class _EntryViewerStackState extends State<EntryViewerStack> with EntryViewContr
   }
 
   void _registerWidget(EntryViewerStack widget) {
-    widget.collection?.addListener(_onCollectionChanged);
+    (_reels ?? widget.collection)?.addListener(_onCollectionChanged);
   }
 
   void _unregisterWidget(EntryViewerStack widget) {
-    widget.collection?.removeListener(_onCollectionChanged);
+    (_reels ?? widget.collection)?.removeListener(_onCollectionChanged);
   }
 
   @override

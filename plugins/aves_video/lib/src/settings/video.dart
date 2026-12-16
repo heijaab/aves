@@ -2,6 +2,10 @@ import 'package:aves_model/aves_model.dart';
 import 'package:aves_video/src/settings/defaults.dart';
 
 mixin VideoSettings on SettingsAccess {
+  bool get reelsMode => getBool(SettingKeys.reelsModeKey) ?? true;
+
+  set reelsMode(bool value) => set(SettingKeys.reelsModeKey, value);
+
   VideoAutoPlayMode get videoAutoPlayMode => getEnumOrDefault(SettingKeys.videoAutoPlayModeKey, SettingsDefaults.videoAutoPlayMode, VideoAutoPlayMode.values);
 
   set videoAutoPlayMode(VideoAutoPlayMode newValue) => set(SettingKeys.videoAutoPlayModeKey, newValue.name);

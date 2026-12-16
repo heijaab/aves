@@ -188,7 +188,7 @@ class _ViewerVerticalPageViewState extends State<ViewerVerticalPageView> {
         key: const Key('vertical-pageview'),
         scrollDirection: Axis.vertical,
         controller: verticalPager,
-        physics: MagnifierScrollerPhysics(
+        physics: collection?.reelsOnly == true ? const NeverScrollableScrollPhysics() : MagnifierScrollerPhysics(
           gestureSettings: MediaQuery.gestureSettingsOf(context),
           parent: SpringyScrollPhysics(
             spring: ViewerVerticalPageView.spring,

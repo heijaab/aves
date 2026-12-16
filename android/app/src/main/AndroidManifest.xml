@@ -114,11 +114,11 @@
         android:enableOnBackInvokedCallback="true"
         android:fullBackupContent="@xml/full_backup_content"
         android:fullBackupOnly="true"
-        android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:icon="@drawable/h_gallery"
+        android:label="H Gallery"
         android:largeHeap="true"
         android:requestLegacyExternalStorage="true"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:roundIcon="@drawable/h_gallery"
         android:supportsRtl="true"
         tools:targetApi="33">
         <activity
@@ -308,8 +308,8 @@
         <service
             android:name=".ScreenSaverService"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher"
-            android:label="@string/app_name"
+            android:icon="@drawable/h_gallery"
+            android:label="H Gallery"
             android:permission="android.permission.BIND_DREAM_SERVICE">
             <intent-filter>
                 <action android:name="android.service.dreams.DreamService" />

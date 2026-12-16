@@ -130,6 +130,7 @@ class SettingKeys {
   static const imageBackgroundKey = 'image_background';
 
   // video
+  static const reelsModeKey = 'h_gallery_reels';
   static const videoAutoPlayModeKey = 'video_auto_play_mode';
   static const videoBackgroundModeKey = 'video_background_mode';
   static const videoHardwareAccelerationKey = 'video_hardware_acceleration';

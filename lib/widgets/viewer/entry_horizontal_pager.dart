@@ -45,7 +45,7 @@ class _MultiEntryScrollerState extends State<MultiEntryScroller> with AutomaticK
         child: PageView.builder(
           // key is expected by test driver
           key: const Key('horizontal-pageview'),
-          scrollDirection: Axis.horizontal,
+          scrollDirection: widget.collection.reelsOnly ? Axis.vertical : Axis.horizontal,
           controller: pageController,
           physics: MagnifierScrollerPhysics(
             gestureSettings: MediaQuery.gestureSettingsOf(context),
@@ -67,7 +67,7 @@ class _MultiEntryScrollerState extends State<MultiEntryScroller> with AutomaticK
               builder: (context, animate, child) {
                 final appMode = context.watch<ValueNotifier<AppMode>>().value;
                 final isSlideshow = <AppMode>{.screenSaver, .slideshow}.contains(appMode);
-                if (!animate && !isSlideshow) return child!;
+                if (widget.collection.reelsOnly || (!animate && !isSlideshow)) return child!;
                 return ListenableBuilder(
                   listenable: pageController,
                   builder: viewerController.transition.builder(pageController, index),
@@ -87,6 +87,7 @@ class _MultiEntryScrollerState extends State<MultiEntryScroller> with AutomaticK
     return EntryPageView(
       // key is expected by test driver
       key: const Key('image_view'),
+      reels: widget.collection.reelsOnly,
       mainEntry: mainEntry,
       pageEntry: pageEntry ?? mainEntry,
       viewerController: viewerController,

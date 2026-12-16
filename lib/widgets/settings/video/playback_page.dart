@@ -7,6 +7,7 @@ import 'package:aves/widgets/aves_app.dart';
 import 'package:aves/widgets/common/basic/scaffold.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
 import 'package:aves/widgets/settings/common/tiles/single_selection.dart';
+import 'package:aves/widgets/settings/common/tiles/switch_list.dart';
 import 'package:aves_model/aves_model.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,6 +15,7 @@ class const VideoPlaybackPage({super.key}) extends StatelessWidget {
   static const routeName = '/settings/video/playback';
 
   static const List<String> settingKeys = [
+    SettingKeys.reelsModeKey,
     SettingKeys.videoAutoPlayModeKey,
     SettingKeys.videoLoopModeKey,
     SettingKeys.videoResumptionModeKey,
@@ -31,6 +33,12 @@ class const VideoPlaybackPage({super.key}) extends StatelessWidget {
       body: SafeArea(
         child: ListView(
           children: [
+            SettingsSwitchListTile(
+              selector: (context, s) => s.reelsMode,
+              onChanged: (value) => settings.reelsMode = value,
+              title: (_) => 'Reels mode',
+              subtitle: (_) => 'Open a video to swipe up or down through videos. Tap the centre to play or pause.',
+            ),
             SettingsSelectionListTile<VideoAutoPlayMode>(
               values: VideoAutoPlayMode.values,
               getName: (context, v) => v.getName(context),

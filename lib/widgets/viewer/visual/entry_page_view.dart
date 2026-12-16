@@ -37,6 +37,7 @@ class const EntryPageView({
   required final AvesEntry mainEntry,
   required final AvesEntry pageEntry,
   required final ViewerController viewerController,
+  final bool reels = false,
   final VoidCallback? onDisposed,
 }) extends StatefulWidget {
   static const decorationCheckSize = 20.0;
@@ -205,7 +206,7 @@ class _EntryPageViewState extends State<EntryPageView> with TickerProviderStateM
           selector: (context, s) => (
             isPureVideo && s.videoGestureDoubleTapTogglePlay,
             isPureVideo && s.videoGestureSideDoubleTapSeek,
-            isPureVideo && s.videoGestureVerticalDragBrightnessVolume,
+            isPureVideo && !widget.reels && s.videoGestureVerticalDragBrightnessVolume,
           ),
           builder: (context, s, child) {
             final (playGesture, seekGesture, useVerticalDragGesture) = s;
@@ -479,6 +480,13 @@ class _EntryPageViewState extends State<EntryPageView> with TickerProviderStateM
   }
 
   void _onTap({Alignment? alignment}) {
+    if (widget.reels && (alignment == null || alignment.x.abs() < 0.65)) {
+      final controller = context.read<VideoConductor>().getController(entry);
+      if (controller != null) {
+        VideoActionNotification(controller: controller, entry: entry, action: EntryAction.videoTogglePlay).dispatch(context);
+        return;
+      }
+    }
     final notification = _handleSideSingleTap(alignment) ?? const ToggleOverlayNotification();
     return notification.dispatch(context);
   }

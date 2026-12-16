@@ -43,6 +43,7 @@ class CollectionLens with ChangeNotifier {
   final AChangeNotifier layoutChangeNotifier = .new();
   final Set<StreamSubscription> _subscriptions = {};
   int? id;
+  final bool reelsOnly;
   bool listenToSource, allowStacks, fixedSort;
   List<AvesEntry>? fixedSelection;
 
@@ -63,6 +64,7 @@ class CollectionLens with ChangeNotifier {
     required this.source,
     Set<CollectionFilter?>? filters,
     this.id,
+    this.reelsOnly = false,
     this.listenToSource = true,
     this.allowStacks = true,
     this.fixedSort = false,
@@ -105,12 +107,14 @@ class CollectionLens with ChangeNotifier {
   CollectionLens copyWith({
     CollectionSource? source,
     Set<CollectionFilter>? filters,
+    bool? reelsOnly,
     bool? listenToSource,
     List<AvesEntry>? fixedSelection,
   }) => CollectionLens(
     source: source ?? this.source,
     filters: filters ?? this.filters,
     id: id,
+    reelsOnly: reelsOnly ?? this.reelsOnly,
     listenToSource: listenToSource ?? this.listenToSource,
     fixedSelection: fixedSelection ?? this.fixedSelection,
   );
@@ -195,7 +199,8 @@ class CollectionLens with ChangeNotifier {
   void _applyFilters() {
     final entries = fixedSelection ?? (filters.contains(TrashFilter.instance) ? source.trashedEntries : source.visibleEntries);
     _disposeSyntheticEntries();
-    _filteredSortedEntries = List.of(filters.isEmpty ? entries : entries.where((entry) => filters.every((filter) => filter.test(entry))));
+    final candidates = reelsOnly ? entries.where((entry) => entry.isPureVideo) : entries;
+    _filteredSortedEntries = List.of(filters.isEmpty ? candidates : candidates.where((entry) => filters.every((filter) => filter.test(entry))));
 
     if (allowStacks) {
       if (tileLayout == .calendar) {

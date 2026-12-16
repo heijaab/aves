@@ -5,10 +5,10 @@ import 'package:aves_utils/aves_utils.dart';
 
 class SettingsDefaults {
   // video
-  static const videoAutoPlayMode = VideoAutoPlayMode.disabled;
+  static const videoAutoPlayMode = VideoAutoPlayMode.playMuted;
   static const videoBackgroundMode = VideoBackgroundMode.disabled;
   static const videoHardwareAcceleration = VideoHardwareAcceleration.forced;
-  static const videoLoopMode = VideoLoopMode.shortOnly;
+  static const videoLoopMode = VideoLoopMode.always;
   static const videoResumptionMode = VideoResumptionMode.ask;
   static const videoThumbnailMethods = <VideoThumbnailMethod>[.embedded, .preview];
 

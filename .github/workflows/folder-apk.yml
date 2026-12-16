@@ -1,4 +1,4 @@
-name: HAZIM Aves release APK
+name: H Gallery release APK
 on:
   workflow_dispatch:
   push:
@@ -19,17 +19,17 @@ jobs:
           sed 's/flutter: 3.50.2$/flutter: 3.50.3/' flavors/pubspec_libre.yaml > pubspec.yaml
           ./flutterw pub get
           ./flutterw gen-l10n
-          sed -i '/getByName("release") {/a\            applicationIdSuffix = ".hazim"' android/app/build.gradle.kts
+          sed -i '/getByName("release") {/a\            applicationIdSuffix = ".hgallery"' android/app/build.gradle.kts
           export AVES_STORE_FILE="$RUNNER_TEMP/hazim.jks"
           export AVES_STORE_PASSWORD="$(openssl rand -hex 24)"
           export AVES_KEY_PASSWORD="$AVES_STORE_PASSWORD"
           export AVES_KEY_ALIAS=hazim
           keytool -genkeypair -keystore "$AVES_STORE_FILE" -storepass:env AVES_STORE_PASSWORD -keypass:env AVES_KEY_PASSWORD -alias hazim -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=HAZIM"
           ./flutterw build apk --release --flavor libre -t lib/main_libre.dart --target-platform android-arm64
-          cp build/app/outputs/flutter-apk/*libre*release*.apk Aves-HAZIM-arm64.apk
-          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs Aves-HAZIM-arm64.apk
+          cp build/app/outputs/flutter-apk/*libre*release*.apk H-Gallery-arm64.apk
+          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs H-Gallery-arm64.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Aves-HAZIM-arm64
-          path: Aves-HAZIM-arm64.apk
+          name: H-Gallery-arm64
+          path: H-Gallery-arm64.apk
           if-no-files-found: error
