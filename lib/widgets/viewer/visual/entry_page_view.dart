@@ -11,7 +11,6 @@ import 'package:aves/services/media/media_session_service.dart';
 import 'package:aves/theme/icons.dart';
 import 'package:aves/view/view.dart';
 import 'package:aves/widgets/aves_app.dart';
-import 'package:aves/widgets/common/action_controls/togglers/mute.dart';
 import 'package:aves/widgets/common/action_mixins/feedback.dart';
 import 'package:aves/widgets/common/basic/insets.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
@@ -318,25 +317,6 @@ class _EntryPageViewState extends State<EntryPageView> with TickerProviderStateM
                     ),
                   ),
                 ),
-                if (isPureVideo && !settings.useTvLayout)
-                  Align(
-                    alignment: const Alignment(.45, .43),
-                    child: Material(
-                      color: Colors.black54,
-                      shape: const CircleBorder(),
-                      child: IconTheme(
-                        data: const IconThemeData(color: Colors.white),
-                        child: MuteToggler(
-                          controller: videoController,
-                          onPressed: () => VideoActionNotification(
-                            controller: videoController,
-                            entry: entry,
-                            action: EntryAction.videoToggleMute,
-                          ).dispatch(context),
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             );
           },

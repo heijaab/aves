@@ -26,7 +26,7 @@ class const MuteToggler({
         return StreamBuilder<double>(
           stream: controller?.volumeStream ?? Stream.value(1.0),
           builder: (context, _) {
-            final icon = Icon(isMuted ? AIcons.unmute : AIcons.mute);
+            final icon = Icon(isMuted ? AIcons.mute : AIcons.unmute);
             final text = isMuted ? context.l10n.videoActionUnmute : context.l10n.videoActionMute;
 
             return isMenuItem

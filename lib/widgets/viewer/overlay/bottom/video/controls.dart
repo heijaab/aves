@@ -22,7 +22,7 @@ class const VideoControlRow({
 
   @override
   Widget build(BuildContext context) {
-    final actions = context.select<Settings, List<EntryAction>>((v) => v.videoControlActions);
+    final actions = context.select<Settings, List<EntryAction>>((v) => v.videoControlActions.where((action) => action != EntryAction.videoToggleMute).toList());
     return Row(
       mainAxisSize: .min,
       textDirection: ViewerBottomOverlay.actionsDirection,

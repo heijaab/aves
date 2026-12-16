@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:aves/model/entry/entry.dart';
 import 'package:aves/model/settings/settings.dart';
 import 'package:aves/view/view.dart';
+import 'package:aves/widgets/common/action_controls/togglers/mute.dart';
 import 'package:aves/widgets/common/identity/buttons/overlay_button.dart';
 import 'package:aves/widgets/viewer/overlay/bottom/bottom.dart';
 import 'package:aves/widgets/viewer/overlay/bottom/video/ab_repeat.dart';
@@ -78,6 +79,13 @@ class _VideoControlOverlayState extends State<VideoControlOverlay> with SingleTi
             ],
           );
         }
+        final mute = OverlayButton(
+          scale: scale,
+          child: MuteToggler(
+            controller: controller,
+            onPressed: () => widget.onActionSelected(EntryAction.videoToggleMute),
+          ),
+        );
         final controls = VideoControlRow(
           controller: controller,
           scale: scale,
@@ -88,22 +96,27 @@ class _VideoControlOverlayState extends State<VideoControlOverlay> with SingleTi
         return LayoutBuilder(
           builder: (context, constraints) {
             var progressOverControls = false;
-            final actions = context.select<Settings, List<EntryAction>>((v) => v.videoControlActions);
+            final actions = context.select<Settings, List<EntryAction>>((v) => v.videoControlActions.where((action) => action != EntryAction.videoToggleMute).toList());
             if (actions.isNotEmpty) {
-              final availableWidth = constraints.maxWidth - _padding - VideoControlRow.computeWidth(context, actions);
+              final availableWidth = constraints.maxWidth - 2 * _padding - OverlayButton.getSize(context) - VideoControlRow.computeWidth(context, actions);
               progressOverControls = availableWidth < _progressOverControlsWidthThreshold;
             }
             final progressAndControls = progressOverControls
                 ? [
                     progressBar,
                     const SizedBox(height: _padding),
-                    controls,
+                    Row(
+                      textDirection: ViewerBottomOverlay.actionsDirection,
+                      children: [mute, const Spacer(), controls],
+                    ),
                   ]
                 : [
                     Row(
                       crossAxisAlignment: .end,
                       textDirection: ViewerBottomOverlay.actionsDirection,
                       children: [
+                        mute,
+                        const SizedBox(width: _padding),
                         Expanded(child: progressBar),
                         if (actions.isNotEmpty) const SizedBox(width: _padding),
                         controls,

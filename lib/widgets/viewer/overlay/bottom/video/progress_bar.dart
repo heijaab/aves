@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:aves/locale/ui.dart';
 import 'package:aves/model/settings/settings.dart';
 import 'package:aves/theme/format.dart';
-import 'package:aves/theme/icons.dart';
 import 'package:aves/theme/styles.dart';
 import 'package:aves/theme/themes.dart';
 import 'package:aves/widgets/common/extensions/theme.dart';
@@ -131,7 +130,6 @@ class _VideoProgressBarState extends State<VideoProgressBar> {
                               Row(
                                 children: [
                                   if (!isSlowMotion) _buildSpeedIndicator(),
-                                  _buildMuteIndicator(),
                                   // fake text below to match the height of the text above and center the whole thing
                                   _buildText(''),
                                 ],
@@ -186,24 +184,6 @@ class _VideoProgressBarState extends State<VideoProgressBar> {
           ? Padding(
               padding: const EdgeInsetsDirectional.only(end: 8),
               child: _buildText('x${roundToPrecision(speed, decimals: 3)}'),
-            )
-          : const SizedBox();
-    },
-  );
-
-  Widget _buildMuteIndicator() => StreamBuilder<double>(
-    stream: controller?.volumeStream ?? Stream.value(1.0),
-    builder: (context, _) {
-      final textScaler = MediaQuery.textScalerOf(context);
-      final isMuted = controller?.isMuted ?? false;
-      return isMuted
-          ? Padding(
-              padding: const EdgeInsetsDirectional.only(end: 8),
-              child: Icon(
-                AIcons.mute,
-                size: textScaler.scale(16),
-                shadows: Theme.of(context).isDark ? AStyles.embossShadows : null,
-              ),
             )
           : const SizedBox();
     },
