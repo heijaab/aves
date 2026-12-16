@@ -198,7 +198,7 @@ class SettingsTileVisibleFolders extends SettingsTile {
 }
 
 class _FolderPage extends StatefulWidget {
-  const _FolderPage();
+  const new();
 
   @override
   State<_FolderPage> createState() => _FolderPageState();
