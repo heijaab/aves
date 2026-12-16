@@ -204,13 +204,53 @@ class _FolderPage extends StatefulWidget {
   State<_FolderPage> createState() => _FolderPageState();
 }
 
-class _FolderPageState extends State<_FolderPage> {
+class _FolderPageState extends State<_FolderPage> with PermissionAwareMixin {
+  Set<String>? _available;
+  bool _picking = false;
+
+  @override
+  void initState() {
+    super.initState();
+    vaults.lockStateChangeNotifier.addListener(_refreshFolders);
+  }
+
+  @override
+  void dispose() {
+    vaults.lockStateChangeNotifier.removeListener(_refreshFolders);
+    super.dispose();
+  }
+
+  void _refreshFolders() => setState(() => _available = null);
+
+  Future<void> _addFolder() async {
+    if (_picking) return;
+    setState(() => _picking = true);
+    try {
+      if (!await checkSystemFilePickerEnabled(context) || !mounted) return;
+      final dir = await storagePermissionService.requestSafAnyDirectoryAccess();
+      if (!mounted || dir == null || dir.isEmpty) return;
+      final path = dir.endsWith('/') ? dir.substring(0, dir.length - 1) : dir;
+      if (path.isEmpty || vaults.isLocked(path)) return;
+      final added = _selected.add(path);
+      setState(() => _enabled = true);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(added ? 'Folder selected. Tap Save to apply.' : 'Folder already selected.'),
+      ));
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
   final _selected = settings.visibleFolders ?? <String>{};
   bool _enabled = settings.visibleFolders != null;
 
   @override
   Widget build(BuildContext context) {
     final source = context.read<CollectionSource>();
+    final paths = <String>{
+      ..._selected.where((path) => !vaults.isLocked(path)),
+      if (_enabled) ...(_available ??= source.selectableFolders),
+    }.toList()..sort();
     return Scaffold(
       appBar: AppBar(
         title: const Text('Folder visibility'),
@@ -232,30 +272,29 @@ class _FolderPageState extends State<_FolderPage> {
             value: _enabled,
             onChanged: (value) => setState(() => _enabled = value),
           ),
+          ListTile(
+            leading: const Icon(Icons.create_new_folder_outlined),
+            title: const Text('Add folder'),
+            subtitle: const Text('Choose a local folder. Only media indexed by Android will appear.'),
+            onTap: _picking ? null : _addFolder,
+          ),
           if (_enabled)
             Expanded(
-              child: ListenableBuilder(
-                listenable: vaults.lockStateChangeNotifier,
-                builder: (context, child) {
-                  final paths = source.selectableFolders.toList()..sort();
-                  if (paths.isEmpty) return const Center(child: Text('No visible media folders'));
-                  return ListView.builder(
-                    itemCount: paths.length,
-                    itemBuilder: (context, index) {
-                      final path = paths[index];
-                      return CheckboxListTile(
-                        title: Text(path.split('/').last),
-                        subtitle: Text(path),
-                        value: _selected.contains(path),
-                        onChanged: (checked) => setState(() {
-                          if (checked == true) {
-                            _selected.add(path);
-                          } else {
-                            _selected.remove(path);
-                          }
-                        }),
-                      );
-                    },
+              child: ListView.builder(
+                itemCount: paths.length,
+                itemBuilder: (context, index) {
+                  final path = paths[index];
+                  return CheckboxListTile(
+                    title: Text(path.split('/').last),
+                    subtitle: Text(path),
+                    value: _selected.contains(path),
+                    onChanged: (checked) => setState(() {
+                      if (checked == true) {
+                        _selected.add(path);
+                      } else {
+                        _selected.remove(path);
+                      }
+                    }),
                   );
                 },
               ),
