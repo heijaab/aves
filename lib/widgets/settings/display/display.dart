@@ -1,3 +1,4 @@
+import 'package:aves/model/settings/modules/display.dart';
 import 'dart:async';
 
 import 'package:aves/model/device.dart';
@@ -32,6 +33,7 @@ class DisplaySection extends SettingsSection {
   @override
   Future<List<SettingsTile>> tiles(BuildContext context) => Future.value([
     if (!settings.useTvLayout) SettingsTileDisplayThemeBrightness(),
+    GalleryPaletteTile(),
     SettingsTileDisplayThemeColorMode(),
     if (device.isDynamicColorAvailable) SettingsTileDisplayEnableDynamicColor(),
     SettingsTileDisplayEnableBlurEffect(),
@@ -170,4 +172,42 @@ class SettingsTileDisplayForceTvLayout extends SettingsTile {
     },
     title: title,
   );
+}
+
+class GalleryPaletteTile extends SettingsTile {
+  @override
+  List<String> get settingKeys => [SettingKeys.galleryAccentKey, SettingKeys.enableDynamicColorKey];
+
+  @override
+  String title(BuildContext context) => 'Colour theme';
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = context.select<Settings, String>((s) => s.enableDynamicColor && device.isDynamicColorAvailable ? '' : s.galleryAccent);
+    return Column(
+      crossAxisAlignment: .start,
+      children: [
+        ListTile(title: Text(title(context)), subtitle: Text(selected.isEmpty ? 'System colours' : selected)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final option in DisplaySettings.accents.entries)
+                IconButton.filled(
+                  tooltip: option.key,
+                  style: IconButton.styleFrom(backgroundColor: Color(option.value)),
+                  icon: Icon(option.key == selected ? Icons.check : Icons.circle_outlined, color: Colors.white),
+                  onPressed: () {
+                    settings.enableDynamicColor = false;
+                    settings.galleryAccent = option.key;
+                  },
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }

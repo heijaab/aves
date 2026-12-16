@@ -44,7 +44,7 @@
         android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROCESSING"
         tools:ignore="SystemPermissionTypo" />
     <!-- fetch map tiles / reverse geocoding / C2PA signing TSA -->
-    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
     <!-- from Android 12 (API 31), users can optionally grant access to the media management permission -->
     <uses-permission
         android:name="android.permission.MANAGE_MEDIA"

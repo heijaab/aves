@@ -10,6 +10,12 @@ import javax.crypto.spec.*;
 // The encrypted length and final EOF check prevent truncation or appended data.
 final class FolderCipher {
     static final int BLOCK = 1024 * 1024;
+    private static final ThreadLocal<byte[][]> buffers=ThreadLocal.withInitial(
+        ()->new byte[][]{new byte[BLOCK+16],new byte[BLOCK+16]});
+    static void clearBuffers(){
+        for(byte[] b:buffers.get())Arrays.fill(b,(byte)0);
+        buffers.remove();
+    }
     static final int MAGIC = 0x48475633;
     static final SecureRandom RNG = new SecureRandom();
     static byte[] random(int n) { byte[] b = new byte[n]; RNG.nextBytes(b); return b; }
@@ -29,11 +35,14 @@ final class FolderCipher {
         mac.init(new SecretKeySpec(master, "HmacSHA256"));
         key = new SecretKeySpec(mac.doFinal(id), "AES");
     }
-    private byte[] crypt(int mode, long number, byte[] b, int n) throws Exception {
+    private void initBlock(int mode,long number)throws Exception {
         Cipher c = cipher;
         byte[] nonce = java.nio.ByteBuffer.allocate(12).putInt(MAGIC).putLong(number).array();
         c.init(mode, key, new GCMParameterSpec(128, nonce));
-        return c.doFinal(b, 0, n);
+    }
+    private byte[] crypt(int mode, long number, byte[] b, int n) throws Exception {
+        initBlock(mode,number);
+        return cipher.doFinal(b,0,n);
     }
     static void write(InputStream src, OutputStream dest, byte[] master, byte[] salt, String name, long size) throws Exception {
         if (size < 0) throw new IOException();
@@ -47,10 +56,10 @@ final class FolderCipher {
         meta.writeUTF(name); meta.writeLong(size);
         byte[] header = f.crypt(Cipher.ENCRYPT_MODE, 0, bytes.toByteArray(), bytes.size());
         out.writeInt(header.length); out.write(header);
-        byte[] block = new byte[(int)Math.min(size, BLOCK)];
+        byte[] block=buffers.get()[0], output=buffers.get()[1];
         for (long i=1; size>0; i++) {
             int n = (int)Math.min(size, BLOCK);
-            in.readFully(block,0,n); out.write(f.crypt(Cipher.ENCRYPT_MODE,i,block,n)); size -= n;
+            in.readFully(block,0,n); f.initBlock(Cipher.ENCRYPT_MODE,i); out.write(output,0,f.cipher.doFinal(block,0,n,output)); size -= n;
         }
         if (in.read()!=-1) throw new IOException("Source changed");
         out.flush();
@@ -67,10 +76,10 @@ final class FolderCipher {
         String name = meta.readUTF(); long size = meta.readLong();
         if (size<0 || name.isEmpty() || name.equals(".") || name.equals("..") || name.contains("/") || name.indexOf(0)>=0 || meta.read()!=-1) throw new IOException();
         if (dest==null) return name;
-        byte[] block = new byte[(int)Math.min(size, BLOCK)+16];
+        byte[] block=buffers.get()[0], output=buffers.get()[1];
         for (long i=1;size>0;i++) {
             int n = (int)Math.min(size, BLOCK);
-            in.readFully(block,0,n+16); dest.write(f.crypt(Cipher.DECRYPT_MODE,i,block,n+16)); size-=n;
+            in.readFully(block,0,n+16); f.initBlock(Cipher.DECRYPT_MODE,i); dest.write(output,0,f.cipher.doFinal(block,0,n+16,output)); size-=n;
         }
         if (in.read()!=-1) throw new IOException("Trailing bytes");
         dest.flush(); return name;

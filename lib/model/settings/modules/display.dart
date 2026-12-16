@@ -15,6 +15,21 @@ mixin DisplaySettings on SettingsAccess {
 
   set themeColorMode(AvesThemeColorMode newValue) => set(SettingKeys.themeColorModeKey, newValue.name);
 
+  static const accents = <String, int>{
+    'Indigo': 0xff536dfe,
+    'Ocean': 0xff0277bd,
+    'Teal': 0xff00897b,
+    'Forest': 0xff388e3c,
+    'Amber': 0xffff8f00,
+    'Coral': 0xfff4511e,
+    'Rose': 0xffd81b60,
+    'Violet': 0xff8e24aa,
+  };
+
+  String get galleryAccent => getString(SettingKeys.galleryAccentKey) ?? 'Indigo';
+
+  set galleryAccent(String value) => set(SettingKeys.galleryAccentKey, value);
+
   bool get enableDynamicColor => getBool(SettingKeys.enableDynamicColorKey) ?? SettingsDefaults.enableDynamicColor;
 
   set enableDynamicColor(bool newValue) => set(SettingKeys.enableDynamicColorKey, newValue);

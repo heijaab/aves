@@ -1,3 +1,4 @@
+import 'package:aves/model/settings/modules/display.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
@@ -262,17 +263,18 @@ class _AvesAppState extends State<AvesApp> with WidgetsBindingObserver {
                   : AvesScaffold(
                       body: snapshot.hasError ? _buildError(snapshot.error!) : const SizedBox(),
                     );
-              return Selector<Settings, (Locale?, AvesThemeBrightness, bool)>(
+              return Selector<Settings, (Locale?, AvesThemeBrightness, bool, String)>(
                 selector: (context, s) => (
                   s.basicLocale,
                   s.initialized ? s.themeBrightness : SettingsDefaults.themeBrightness,
                   s.initialized ? s.enableDynamicColor : SettingsDefaults.enableDynamicColor,
+                  s.initialized ? s.galleryAccent : 'Indigo',
                 ),
                 builder: (context, s, child) {
-                  final (settingsLocale, themeBrightness, enableDynamicColor) = s;
+                  final (settingsLocale, themeBrightness, enableDynamicColor, palette) = s;
                   return DynamicColorBuilder(
                     builder: (lightScheme, darkScheme) {
-                      const defaultAccent = AvesColorsData.defaultAccent;
+                      final defaultAccent = Color(DisplaySettings.accents[palette] ?? AvesColorsData.defaultAccent.toARGB32());
                       Color lightAccent = defaultAccent, darkAccent = defaultAccent;
                       if (enableDynamicColor) {
                         lightAccent = lightScheme?.primary ?? lightAccent;

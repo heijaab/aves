@@ -38,6 +38,7 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
+    androidResources { noCompress += listOf("onnx") }
     namespace = "deckers.thibault.aves"
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
@@ -221,6 +222,10 @@ repositories {
 }
 
 dependencies {
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.mlkit:face-detection:16.1.7")
+    implementation("com.google.mlkit:image-labeling:17.0.9")
     // cf https://developer.android.com/studio/write/java8-support#library-desugaring
     coreLibraryDesugaring(libs.android.desugarJdkLibs)
 

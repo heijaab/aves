@@ -220,10 +220,11 @@ public final class FolderLockActivity extends Activity {
         boolean fingerprint=unlock&&strongAuth()&&prefs.contains("bio:"+token());
         page(unlock?"Unlock folder":"Lock folder",label+"  •  "+(unlock?sealed.size():plain.size())+" files\n\n"+
             (unlock?"Files will stay readable until you lock them again.":
-             "Includes subfolders. Encryption replaces the originals. Keep a backup and remember your PIN. There is no reset. Files added later stay readable."));
+             "One gallery PIN for new folders. Use 8+ digits for stronger protection. Includes subfolders. Encryption replaces originals. Keep a backup and remember your PIN. There is no reset. Files added later stay readable."));
         if(fingerprint)button("Unlock with fingerprint",this::biometric);
-        EditText pin=field(unlock?"Folder PIN":"New PIN • 8–64 digits");
-        EditText confirm=unlock?null:field("Repeat PIN");
+        boolean setup=!unlock&&!prefs.contains("pinProof");
+        EditText pin=field(unlock?"Folder PIN":setup?"Set gallery PIN • 4–64 digits":"Confirm gallery PIN");
+        EditText confirm=setup?field("Repeat gallery PIN"):null;
         CheckBox bio=new CheckBox(this);
         if(!unlock&&strongAuth()){
             bio.setText("Enable fingerprint or strong biometrics");bio.setTextColor(ink);
@@ -231,8 +232,8 @@ public final class FolderLockActivity extends Activity {
         }
         Button submit=button(unlock?"Unlock with PIN":"Lock folder",()->{
             String code=pin.getText().toString();
-            if(!code.matches("[0-9]{8,64}")||(!unlock&&!code.equals(confirm.getText().toString()))){
-                pin.setError(unlock?"Enter the folder PIN":"Use 8–64 matching digits");pin.requestFocus();return;
+            if(!code.matches("[0-9]{4,64}")||(setup&&!code.equals(confirm.getText().toString()))){
+                pin.setError(unlock?"Enter the folder PIN":"Use 4–64 digits. Longer PINs are safer.");pin.requestFocus();return;
             }
             boolean useBio=bio.isChecked();
             if(!unlock)prefs.edit().putBoolean("preferBio",useBio).apply();
@@ -240,7 +241,7 @@ public final class FolderLockActivity extends Activity {
             getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(pin.getWindowToken(),0);
             run(code.toCharArray(),null,useBio);
         });
-        EditText last=unlock?pin:confirm;
+        EditText last=setup?confirm:pin;
         last.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         last.setOnEditorActionListener((v,id,event)->{
             if(id!=android.view.inputmethod.EditorInfo.IME_ACTION_DONE)return false;
@@ -249,6 +250,24 @@ public final class FolderLockActivity extends Activity {
         button("Cancel",this::finish);
         if(fingerprint&&!bioTried)box.post(()->{if(!isFinishing()&&!isDestroyed()&&!busy)biometric();});
         else pin.requestFocus();
+    }
+    // Check the shared PIN without keeping a plaintext or reversible copy.
+    private boolean validPin(char[] pin)throws Exception{
+        final String alias="hg.pin.check";
+        KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);
+        if(!ks.containsAlias(alias)){
+            KeyGenerator generator=KeyGenerator.getInstance("HmacSHA256","AndroidKeyStore");
+            generator.init(new KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_SIGN)
+                .setDigests(KeyProperties.DIGEST_SHA256).build());
+            generator.generateKey();
+            prefs.edit().remove("pinProof").commit();
+        }
+        Mac check=Mac.getInstance("HmacSHA256");check.init(ks.getKey(alias,null));
+        for(char c:pin)check.update((byte)c);
+        byte[] proof=check.doFinal();
+        String saved=prefs.getString("pinProof",null);
+        if(saved==null)return prefs.edit().putString("pinProof",Base64.encodeToString(proof,0)).commit();
+        return MessageDigest.isEqual(proof,Base64.decode(saved,0));
     }
     private void enroll(byte[] key)throws Exception{
         String alias="hg."+token();
@@ -304,6 +323,7 @@ public final class FolderLockActivity extends Activity {
             return c.getString(0);
         }
     }
+    private final java.util.concurrent.ExecutorService verifier=java.util.concurrent.Executors.newSingleThreadExecutor();
     private void transform(Item item,byte[] key,boolean unlock)throws Exception{
         String name=UUID.randomUUID()+EXT;
         if(unlock)name=Objects.requireNonNull(item.original);
@@ -322,6 +342,7 @@ public final class FolderLockActivity extends Activity {
             if(unlock){
                 if(!MessageDigest.isEqual(expected,hash(temp)))throw new IOException();
             }else{
+                java.util.concurrent.Future<byte[]> original=verifier.submit(()->hash(item.uri));
                 try(InputStream check=input(temp)){
                     OutputStream sink=new OutputStream(){
                         public void write(int b){md.update((byte)b);}
@@ -329,7 +350,7 @@ public final class FolderLockActivity extends Activity {
                     };
                     if(!item.name.equals(FolderCipher.read(check,sink,key,salt)))throw new IOException();
                 }
-                if(!MessageDigest.isEqual(expected,md.digest())||!MessageDigest.isEqual(expected,hash(item.uri)))throw new IOException();
+                if(!MessageDigest.isEqual(expected,md.digest())||!MessageDigest.isEqual(expected,original.get()))throw new IOException();
             }
             Uri result=Objects.requireNonNull(DocumentsContract.renameDocument(resolver,temp,name));
             temp=result;
@@ -340,6 +361,7 @@ public final class FolderLockActivity extends Activity {
             if(!committed)try{DocumentsContract.deleteDocument(resolver,temp);}catch(Exception ignored){}
         }
     }
+    @Override protected void onDestroy(){if(!busy)verifier.shutdown();super.onDestroy();}
     @Override public void onBackPressed(){if(!busy)super.onBackPressed();}
     private void run(char[] pin,byte[] supplied,boolean useBio){
         if(!running.compareAndSet(false,true)){message("Another operation is in progress.");return;}
@@ -361,6 +383,10 @@ public final class FolderLockActivity extends Activity {
             boolean enrolled=false;
             boolean preflight=unlock;
             try{
+                if(!unlock&&!validPin(pin)){
+                    preflight=true;
+                    throw new AEADBadTagException();
+                }
                 if(key==null)key=FolderCipher.derive(pin,salt);
                 if(useBio)try{enroll(key);enrolled=true;}catch(Exception ignored){}
                 if(unlock){
@@ -408,7 +434,10 @@ public final class FolderLockActivity extends Activity {
                 if(done>0||!unlock)prefs.edit().putString(pref,"Check folder • "+label).commit();
                 result="Stopped after "+done+" files. Check the PIN, available space, access and conflicting names. Some files may still be readable. Keep all .hgv3 files and select this folder again to recover them.";
             }finally{
+                FolderCipher.clearBuffers();
+                if(pin!=null)Arrays.fill(pin,'\0');
                 if(key!=null)Arrays.fill(key,(byte)0);
+                if(!preflight)verifier.shutdown();
                 running.set(false);
             }
             String summary=result;

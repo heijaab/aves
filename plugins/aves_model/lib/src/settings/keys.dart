@@ -52,6 +52,7 @@ class SettingKeys {
   static const displayRefreshRateModeKey = 'display_refresh_rate_mode';
   static const themeBrightnessKey = 'theme_brightness';
   static const themeColorModeKey = 'theme_color_mode';
+  static const galleryAccentKey = 'gallery_accent';
   static const enableDynamicColorKey = 'dynamic_color';
   static const enableBlurEffectKey = 'enable_overlay_blur_effect';
   static const maxBrightnessKey = 'max_brightness';
