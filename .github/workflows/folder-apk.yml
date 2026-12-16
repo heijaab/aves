@@ -15,7 +15,8 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: |
-          scripts/apply_flavor_libre.sh
+          cp flavors/pubspec_libre.lock pubspec.lock
+          sed 's/flutter: 3.50.2$/flutter: 3.50.3/' flavors/pubspec_libre.yaml > pubspec.yaml
           ./flutterw pub get
           ./flutterw gen-l10n
           ./flutterw build apk --debug --flavor libre -t lib/main_libre.dart --target-platform android-arm64
