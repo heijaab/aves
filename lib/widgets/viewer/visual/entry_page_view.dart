@@ -11,6 +11,7 @@ import 'package:aves/services/media/media_session_service.dart';
 import 'package:aves/theme/icons.dart';
 import 'package:aves/view/view.dart';
 import 'package:aves/widgets/aves_app.dart';
+import 'package:aves/widgets/common/action_controls/togglers/mute.dart';
 import 'package:aves/widgets/common/action_mixins/feedback.dart';
 import 'package:aves/widgets/common/basic/insets.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
@@ -53,7 +54,6 @@ class _EntryPageViewState extends State<EntryPageView> with TickerProviderStateM
   late AvesMagnifierController _magnifierController;
   final Set<StreamSubscription> _subscriptions = {};
   final ValueNotifier<Widget?> _actionFeedbackChildNotifier = ValueNotifier(null);
-  OverlayEntry? _actionFeedbackOverlayEntry;
 
   AvesEntry get mainEntry => widget.mainEntry;
 
@@ -138,6 +138,22 @@ class _EntryPageViewState extends State<EntryPageView> with TickerProviderStateM
       },
     );
 
+    final video = entry.isPureVideo;
+    final enableEdges = context.select<Settings, bool>((s) => s.videoGestureVerticalDragBrightnessVolume);
+    if (!settings.useTvLayout && context.read<ValueNotifier<AppMode>>().value == .main && (!video || enableEdges)) {
+      child = _EdgeControls(
+        video: video,
+        onTap: () => const ToggleOverlayNotification().dispatch(context),
+        onVolumeUp: () {
+          final controller = context.read<VideoConductor>().getController(entry);
+          if (controller != null && controller.isMuted) {
+            VideoActionNotification(controller: controller, entry: entry, action: EntryAction.videoToggleMute).dispatch(context);
+          }
+        },
+        child: child,
+      );
+    }
+
     if (!settings.viewerUseCutout) {
       child = SafeCutoutArea(
         child: ClipRect(
@@ -202,20 +218,16 @@ class _EntryPageViewState extends State<EntryPageView> with TickerProviderStateM
         final videoDisplaySize = entry.videoDisplaySize(sar);
         final isPureVideo = entry.isPureVideo;
 
-        return Selector<Settings, (bool, bool, bool)>(
+        return Selector<Settings, (bool, bool)>(
           selector: (context, s) => (
             isPureVideo && s.videoGestureDoubleTapTogglePlay,
             isPureVideo && s.videoGestureSideDoubleTapSeek,
-            isPureVideo && !widget.reels && s.videoGestureVerticalDragBrightnessVolume,
           ),
           builder: (context, s, child) {
-            final (playGesture, seekGesture, useVerticalDragGesture) = s;
+            final (playGesture, seekGesture) = s;
             final useTapGesture = playGesture || seekGesture;
 
             MagnifierDoubleTapCallback? onDoubleTap;
-            MagnifierGestureScaleStartCallback? onScaleStart;
-            MagnifierGestureScaleUpdateCallback? onScaleUpdate;
-            MagnifierGestureScaleEndCallback? onScaleEnd;
 
             if (useTapGesture) {
               void _applyAction(EntryAction action, {IconData? Function()? icon}) {
@@ -262,67 +274,10 @@ class _EntryPageViewState extends State<EntryPageView> with TickerProviderStateM
               };
             }
 
-            if (useVerticalDragGesture) {
-              SwipeAction? swipeAction;
-              var move = Offset.zero;
-              var dropped = false;
-              double? startValue;
-              ValueNotifier<double?>? valueNotifier;
-
-              onScaleStart = (details, doubleTap, boundaries) {
-                dropped = details.pointerCount > 1 || doubleTap;
-                if (dropped) return;
-
-                startValue = null;
-                valueNotifier = ValueNotifier<double?>(null);
-                final alignmentX = details.focalPoint.dx / boundaries.viewportSize.width;
-                final action = alignmentX > .5 ? SwipeAction.volume : SwipeAction.brightness;
-                action.get().then((v) => startValue = v);
-                swipeAction = action;
-                move = Offset.zero;
-                _actionFeedbackOverlayEntry = OverlayEntry(
-                  builder: (context) => SwipeActionFeedback(
-                    action: action,
-                    valueNotifier: valueNotifier!,
-                  ),
-                );
-                Overlay.of(context).insert(_actionFeedbackOverlayEntry!);
-              };
-              onScaleUpdate = (details) {
-                if (valueNotifier == null) return false;
-
-                move += details.focalPointDelta;
-                dropped |= details.pointerCount > 1;
-                if (valueNotifier!.value == null) {
-                  dropped |= MagnifierGestureRecognizer.isXPan(move);
-                }
-                if (dropped) return false;
-
-                final _startValue = startValue;
-                if (_startValue != null) {
-                  final double value = (_startValue - move.dy / SwipeActionFeedback.height).clamp(0, 1);
-                  valueNotifier!.value = value;
-                  swipeAction?.set(value);
-                }
-                return true;
-              };
-              onScaleEnd = (details) {
-                valueNotifier?.dispose();
-
-                _actionFeedbackOverlayEntry
-                  ?..remove()
-                  ..dispose();
-                _actionFeedbackOverlayEntry = null;
-              };
-            }
-
-            Widget videoChild = Stack(
+            final videoChild = Stack(
               children: [
                 _buildMagnifier(
                   displaySize: videoDisplaySize,
-                  onScaleStart: onScaleStart,
-                  onScaleUpdate: onScaleUpdate,
-                  onScaleEnd: onScaleEnd,
                   onDoubleTap: onDoubleTap,
                   child: VideoView(
                     entry: entry,
@@ -343,15 +298,6 @@ class _EntryPageViewState extends State<EntryPageView> with TickerProviderStateM
                   ),
               ],
             );
-            if (useVerticalDragGesture) {
-              final scope = MagnifierGestureDetectorScope.maybeOf(context);
-              if (scope != null) {
-                videoChild = scope.copyWith(
-                  acceptPointerEvent: MagnifierGestureRecognizer.isYPan,
-                  child: videoChild,
-                );
-              }
-            }
             return Stack(
               fit: StackFit.expand,
               children: [
@@ -372,6 +318,25 @@ class _EntryPageViewState extends State<EntryPageView> with TickerProviderStateM
                     ),
                   ),
                 ),
+                if (isPureVideo && !settings.useTvLayout)
+                  Align(
+                    alignment: const Alignment(.45, .43),
+                    child: Material(
+                      color: Colors.black54,
+                      shape: const CircleBorder(),
+                      child: IconTheme(
+                        data: const IconThemeData(color: Colors.white),
+                        child: MuteToggler(
+                          controller: videoController,
+                          onPressed: () => VideoActionNotification(
+                            controller: videoController,
+                            entry: entry,
+                            action: EntryAction.videoToggleMute,
+                          ).dispatch(context),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             );
           },
@@ -386,9 +351,6 @@ class _EntryPageViewState extends State<EntryPageView> with TickerProviderStateM
     ScaleLevel maxScale = EntryPageView.rasterMaxScale,
     ScaleStateCycle scaleStateCycle = defaultScaleStateCycle,
     bool applyScale = true,
-    MagnifierGestureScaleStartCallback? onScaleStart,
-    MagnifierGestureScaleUpdateCallback? onScaleUpdate,
-    MagnifierGestureScaleEndCallback? onScaleEnd,
     MagnifierDoubleTapCallback? onDoubleTap,
     required Widget child,
   }) {
@@ -410,9 +372,6 @@ class _EntryPageViewState extends State<EntryPageView> with TickerProviderStateM
           initialScale: viewerController.initialScale,
           scaleStateCycle: scaleStateCycle,
           applyScale: applyScale,
-          onScaleStart: onScaleStart,
-          onScaleUpdate: onScaleUpdate,
-          onScaleEnd: onScaleEnd,
           onFling: _onFling,
           onTap: (context, _, alignment, _) {
             if (!context.mounted) return;
@@ -554,4 +513,91 @@ class _EntryPageViewState extends State<EntryPageView> with TickerProviderStateM
         return ScaleState.initial;
     }
   }
+}
+
+class const _EdgeControls({
+  required final Widget child,
+  required final bool video,
+  required final VoidCallback onVolumeUp,
+  required final VoidCallback onTap,
+}) extends StatefulWidget {
+  @override
+  State<_EdgeControls> createState() => _EdgeControlsState();
+}
+
+class _EdgeControlsState extends State<_EdgeControls> {
+  final _level = ValueNotifier<double?>(null);
+  SwipeAction? _action;
+  double? _initial;
+  double _distance = 0;
+  int _session = 0;
+  bool _raised = false;
+
+  @override
+  void dispose() {
+    _level.dispose();
+    super.dispose();
+  }
+
+  Future<void> _start(SwipeAction action) async {
+    final session = ++_session;
+    _initial = null;
+    _distance = 0;
+    _raised = false;
+    setState(() => _action = action);
+    final initial = await action.get();
+    if (!mounted || session != _session) return;
+    _initial = initial;
+    _level.value = initial;
+    if (_distance != 0) _adjust(0);
+  }
+
+  void _adjust(double delta) {
+    _distance += delta;
+    final initial = _initial;
+    final action = _action;
+    if (initial == null || action == null) return;
+    final value = (initial - _distance / SwipeActionFeedback.height).clamp(action == SwipeAction.brightness ? .02 : 0.0, 1.0).toDouble();
+    if (!_raised && action == SwipeAction.volume && _distance < 0) {
+      _raised = true;
+      widget.onVolumeUp();
+    }
+    _level.value = value;
+    unawaited(action.set(value));
+  }
+
+  void _end() {
+    _session++;
+    _level.value = null;
+    setState(() => _action = null);
+  }
+
+  Widget _edge(SwipeAction action) => Align(
+    alignment: action == SwipeAction.volume ? Alignment.centerLeft : Alignment.centerRight,
+    child: FractionallySizedBox(
+      widthFactor: .18,
+      heightFactor: 1,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: widget.onTap,
+        onVerticalDragStart: (_) => _start(action),
+        onVerticalDragUpdate: (details) => _adjust(details.delta.dy),
+        onVerticalDragCancel: _end,
+        onVerticalDragEnd: (_) => _end(),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      widget.child,
+      if (widget.video) _edge(SwipeAction.volume),
+      _edge(SwipeAction.brightness),
+      if (_action != null)
+        IgnorePointer(child: SwipeActionFeedback(action: _action!, valueNotifier: _level)),
+    ],
+  );
 }

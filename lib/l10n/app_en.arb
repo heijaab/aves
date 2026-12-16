@@ -996,7 +996,7 @@
   "settingsVideoButtonsTile": "Buttons",
   "settingsVideoGestureDoubleTapTogglePlay": "Double tap to play/pause",
   "settingsVideoGestureSideDoubleTapSeek": "Double tap on screen edges to seek backward/forward",
-  "settingsVideoGestureVerticalDragBrightnessVolume": "Swipe up or down to adjust brightness/volume",
+  "settingsVideoGestureVerticalDragBrightnessVolume": "Swipe up or down on the left for volume or on the right for brightness",
 
   "settingsSubtitleThemeTile": "Subtitles",
   "settingsSubtitleThemePageTitle": "Subtitles",

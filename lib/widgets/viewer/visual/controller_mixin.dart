@@ -207,8 +207,10 @@ mixin EntryViewControllerMixin<T extends StatefulWidget> on State<T> {
     // so we play after a delay for increased stability
     await Future.pause(const Duration(milliseconds: 300) * timeDilation);
 
-    if (!videoController.isMuted && (videoController.entry.isAnimated || shouldAutoPlayVideoMuted)) {
-      await videoController.mute(true);
+    if (!mounted || !isCurrent()) return;
+    final muted = videoController.entry.isAnimated || shouldAutoPlayVideoMuted;
+    if (videoController.isMuted != muted) {
+      await videoController.mute(muted);
     }
 
     if (resumeTimeMillis != null) {

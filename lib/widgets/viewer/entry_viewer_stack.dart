@@ -683,9 +683,9 @@ class _EntryViewerStackState extends State<EntryViewerStack> with EntryViewContr
     required EntryAction action,
   }) async {
     if (action == EntryAction.videoToggleMute) {
-      final override = !controller.isMuted;
+      final override = !(videoMutedOverride ?? controller.isMuted);
       videoMutedOverride = override;
-      await context.read<VideoConductor>().muteAll(override);
+      await controller.mute(override);
     } else {
       await _videoActionDelegate.onActionSelected(context, entry, controller, action);
     }

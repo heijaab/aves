@@ -9,7 +9,6 @@ import 'package:aves/widgets/common/basic/link_chip.dart';
 import 'package:aves/widgets/common/basic/markdown_container.dart';
 import 'package:aves/widgets/common/basic/scaffold.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
-import 'package:aves/widgets/common/identity/aves_logo.dart';
 import 'package:aves/widgets/common/identity/buttons/outlined_button.dart';
 import 'package:aves/widgets/home/home_page.dart';
 import 'package:flutter/scheduler.dart';
@@ -135,7 +134,7 @@ class _WelcomePageState extends State<WelcomePage> {
 
   List<Widget> _buildHeader(BuildContext context, {required bool isPortrait}) {
     final message = Text(
-      context.l10n.welcomeMessage,
+      context.l10n.welcomeMessage.replaceAll('Aves', 'H Gallery'),
       style: Theme.of(context).textTheme.headlineSmall,
     );
     final double padding = isPortrait ? 16.0 : 8.0;
@@ -143,7 +142,7 @@ class _WelcomePageState extends State<WelcomePage> {
       SizedBox(height: padding),
       ...(isPortrait
           ? [
-              const AvesLogo(size: 64),
+              Image.asset('assets/h_gallery.webp', width: 64, height: 64, excludeFromSemantics: true),
               const SizedBox(height: 16),
               message,
             ]
@@ -151,7 +150,7 @@ class _WelcomePageState extends State<WelcomePage> {
               Row(
                 mainAxisSize: .min,
                 children: [
-                  const AvesLogo(size: 48),
+                  Image.asset('assets/h_gallery.webp', width: 48, height: 48, excludeFromSemantics: true),
                   const SizedBox(width: 16),
                   message,
                 ],
