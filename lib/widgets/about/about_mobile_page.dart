@@ -28,7 +28,7 @@ class AboutMobilePage extends StatelessWidget {
                     [
                       Center(child: Image.asset('assets/h_gallery.webp', width: 80, height: 80)),
                       const SizedBox(height: 12),
-                      Center(child: Text('H Gallery V3', style: Theme.of(context).textTheme.headlineSmall)),
+                      Center(child: Text('H Gallery V4', style: Theme.of(context).textTheme.headlineSmall)),
                       const SizedBox(height: 8),
                       const Center(child: Text('Developer SHEIKH HAZIM ❤️')),
                       const SizedBox(height: 20),

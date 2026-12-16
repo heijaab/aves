@@ -1,3 +1,4 @@
+import 'package:aves/widgets/manual_folders.dart';
 import 'package:aves/model/filters/container/album_group.dart';
 import 'package:aves/model/filters/container/group_base.dart';
 import 'package:aves/model/filters/covered/stored_album.dart';
@@ -172,6 +173,10 @@ class _FilterNavigationPageState<T extends CollectionFilter, CSAD extends ChipSe
                   selection.toggleSelection(gridItem);
                 } else {
                   final filter = gridItem.filter;
+                  if (filter is StoredAlbumFilter && ManualFolders.albums.value.contains(filter.album)) {
+                    await ManualFolders.openAlbum(filter.album);
+                    return;
+                  }
                   if (!await unlockFilter(context, filter)) return;
 
                   if (filter is GroupBaseFilter) {

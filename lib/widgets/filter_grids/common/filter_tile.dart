@@ -1,3 +1,4 @@
+import 'package:aves/widgets/manual_folders.dart';
 import 'package:aves/model/filters/covered/stored_album.dart';
 import 'package:aves/model/filters/filters.dart';
 import 'package:aves/model/settings/settings.dart';
@@ -102,7 +103,7 @@ class FilterTile<T extends CollectionFilter> extends StatelessWidget {
   Widget build(BuildContext context) {
     final filter = gridItem.filter;
     final pinned = settings.pinnedFilters.contains(filter);
-    final locked = filter is StoredAlbumFilter && vaults.isLocked(filter.album);
+    final locked = filter is StoredAlbumFilter && (vaults.isLocked(filter.album) || ManualFolders.albums.value.contains(filter.album));
     final _onTap = onTap;
 
     switch (tileLayout) {

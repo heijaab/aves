@@ -2,12 +2,27 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 class const ManualFolders({super.key, final bool compact = false}) extends StatefulWidget {
+  static final albums = ValueNotifier<Set<String>>({});
+  static const _channel = MethodChannel('hgallery/folders');
+
+  static Future<void> openAlbum(String path) => _channel.invokeMethod<void>('album', path);
+
+  static String? _path(String value, String primary) {
+    final segments = Uri.tryParse(value)?.pathSegments;
+    if (segments == null || segments.length != 2 || segments.first != 'tree') return null;
+    final id = segments.last;
+    final split = id.indexOf(':');
+    if (split <= 0 || split == id.length - 1) return null;
+    final volume = id.substring(0, split);
+    final root = volume == 'primary' ? primary : '/storage/$volume';
+    return '$root/${id.substring(split + 1)}';
+  }
+
   @override
   State<ManualFolders> createState() => _ManualFoldersState();
 }
 
 class _ManualFoldersState extends State<ManualFolders> with WidgetsBindingObserver {
-  static const _channel = MethodChannel('hgallery/folders');
   Map<String, String> _folders = {};
 
   @override
@@ -30,42 +45,25 @@ class _ManualFoldersState extends State<ManualFolders> with WidgetsBindingObserv
 
   Future<void> _refresh() async {
     try {
-      final folders = await _channel.invokeMapMethod<String, String>('list');
-      if (mounted && folders != null) setState(() => _folders = folders);
+      final primary = await ManualFolders._channel.invokeMethod<String>('root');
+      if (primary == null) return;
+      final folders = await ManualFolders._channel.invokeMapMethod<String, String>('list');
+      if (mounted && folders != null) {
+        ManualFolders.albums.value = folders.keys.map((uri) => ManualFolders._path(uri, primary)).nonNulls.toSet();
+        setState(() => _folders = folders);
+      }
     } on MissingPluginException {
       return;
     }
   }
 
   Future<void> _open([String? uri]) async {
-    await _channel.invokeMethod<void>('open', uri);
+    await ManualFolders._channel.invokeMethod<void>('open', uri);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.compact) {
-      if (_folders.isEmpty) return const SizedBox.shrink();
-      return Material(
-        child: SafeArea(bottom: false, child: SizedBox(
-          height: 52,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            children: [
-              for (final folder in _folders.entries)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: ActionChip(
-                    avatar: const Icon(Icons.lock_outline),
-                    label: Text(folder.value),
-                    onPressed: () => _open(folder.key),
-                  ),
-                ),
-            ],
-          ),
-        )),
-      );
-    }
+    if (widget.compact) return const SizedBox.shrink();
     return Column(
       mainAxisSize: .min,
       children: [

@@ -1,3 +1,5 @@
+import 'package:aves/model/filters/covered/stored_album.dart';
+import 'package:aves/widgets/manual_folders.dart';
 import 'dart:async';
 
 import 'package:aves/app_mode.dart';
@@ -124,7 +126,23 @@ class _FilterGridSelectionBarContentState<T extends CollectionFilter, CSAD exten
       popUpAnimationStyle: animations.popUpAnimationStyle,
     );
 
-    final buttons = [
+    final filter = selection.selectedItems.singleOrNull?.filter;
+    final buttons = <Widget>[
+      if (filter is StoredAlbumFilter && !filter.isVault && !settings.isReadOnly && context.read<ValueNotifier<AppMode>>().value == .main)
+        ValueListenableBuilder<Set<String>>(
+          valueListenable: ManualFolders.albums,
+          builder: (context, paths, child) {
+            final locked = paths.contains(filter.album);
+            return IconButton(
+              tooltip: locked ? 'Unlock folder' : 'Lock folder',
+              icon: Icon(locked ? Icons.lock_open : Icons.lock_outline),
+              onPressed: () async {
+                selection.browse();
+                await ManualFolders.openAlbum(filter.album);
+              },
+            );
+          },
+        ),
       ...displayedQuickActions.map((action) {
         return IconButton(
           icon: action.getIcon(),

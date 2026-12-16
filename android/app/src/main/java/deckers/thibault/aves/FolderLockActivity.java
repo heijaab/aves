@@ -55,8 +55,30 @@ public final class FolderLockActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         prefs=getSharedPreferences("manual_folders",MODE_PRIVATE);
         if(Build.VERSION.SDK_INT<26){message("Android 8 or later is required.");return;}
+        String path=getIntent().getStringExtra("album");
+        if(path!=null){selectAlbum(path);return;}
         String uri=getIntent().getStringExtra("folder");
         if(uri==null) pick(); else inspect(Uri.parse(uri));
+    }
+    private String requestedId;
+    private static final String AUTHORITY="com.android.externalstorage.documents";
+    private void selectAlbum(String path){
+        String primary=Environment.getExternalStorageDirectory().getAbsolutePath()+"/";
+        if(path.startsWith(primary)) requestedId="primary:"+path.substring(primary.length());
+        else if(path.matches("/storage/[a-fA-F0-9]{4}-[a-fA-F0-9]{4}/.+"))
+            requestedId=path.substring(9).replaceFirst("/",":");
+        if(requestedId==null || requestedId.endsWith(":") || path.contains("/../")){
+            message("Choose an individual local album.");return;
+        }
+        Uri target=DocumentsContract.buildTreeDocumentUri(AUTHORITY,requestedId);
+        for(UriPermission grant:getContentResolver().getPersistedUriPermissions()){
+            if(target.equals(grant.getUri()) && grant.isReadPermission() && grant.isWritePermission()){
+                inspect(target);return;
+            }
+        }
+        page("Folder access","Allow access to this album only:\n"+path);
+        button("Choose selected folder",this::picker);
+        picker();
     }
     private void pick(){
         page("H Gallery","Choose a local folder. To recover a folder after reinstalling, select it again and enter its PIN.");
@@ -64,7 +86,10 @@ public final class FolderLockActivity extends Activity {
         picker();
     }
     private void picker(){
-        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
+        Intent open=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        if(requestedId!=null)open.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
+            DocumentsContract.buildDocumentUri(AUTHORITY,requestedId));
+        startActivityForResult(open.addFlags(
             Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),61);
     }
     @Override protected void onActivityResult(int request,int result,Intent data){
@@ -73,6 +98,12 @@ public final class FolderLockActivity extends Activity {
         Uri uri=data.getData();
         if(!"com.android.externalstorage.documents".equals(uri.getAuthority())){message("Choose local device storage, not a cloud provider.");return;}
         try{
+            if(requestedId!=null&&!requestedId.equals(DocumentsContract.getTreeDocumentId(uri))){
+                page("Different folder selected","Access was not saved. Select "+requestedId+" to continue.");
+                button("Try again",this::picker);
+                button("Cancel",this::finish);
+                return;
+            }
             getContentResolver().takePersistableUriPermission(uri, data.getFlags()&3);
             inspect(uri);
         }catch(Exception e){message("Allow read and write access and try again.");}

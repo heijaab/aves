@@ -132,7 +132,7 @@ class CoveredFilterChip<T extends CollectionFilter> extends StatelessWidget {
 
   Widget _buildChip(BuildContext context, CollectionSource source) {
     final _filter = filter;
-    final entry = _filter is StoredAlbumFilter && vaults.isLocked(_filter.album) ? null : source.coverEntry(_filter);
+    final entry = locked ? null : source.coverEntry(_filter);
     final titlePadding = min<double>(4.0, extent / 32);
     Key? chipKey;
     if (_filter is StoredAlbumFilter) {
@@ -167,6 +167,7 @@ class CoveredFilterChip<T extends CollectionFilter> extends StatelessWidget {
                         const neutral = Colors.white;
                         final color = snapshot.data ?? neutral;
                         return Container(
+                          alignment: .center,
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
                               begin: .topLeft,
@@ -174,6 +175,7 @@ class CoveredFilterChip<T extends CollectionFilter> extends StatelessWidget {
                               colors: [neutral, color],
                             ),
                           ),
+                          child: locked ? Icon(AIcons.locked, size: extent * .35, color: Colors.black87) : null,
                         );
                       },
                     );

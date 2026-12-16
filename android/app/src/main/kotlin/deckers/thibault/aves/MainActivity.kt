@@ -136,6 +136,11 @@ open class MainActivity : FlutterFragmentActivity() {
             when (call.method) {
                 "list" -> result.success(getSharedPreferences("manual_folders", 0).all
                     .filterKeys { it.startsWith("tree:") }.mapKeys { it.key.removePrefix("tree:") })
+                "root" -> result.success(android.os.Environment.getExternalStorageDirectory().absolutePath)
+                "album" -> {
+                    startActivity(Intent(this, FolderLockActivity::class.java).putExtra("album", call.arguments as String))
+                    result.success(null)
+                }
                 "open" -> {
                     startActivity(Intent(this, FolderLockActivity::class.java).putExtra("folder", call.arguments as? String))
                     result.success(null)

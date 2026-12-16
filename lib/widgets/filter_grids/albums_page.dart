@@ -60,12 +60,12 @@ class AlbumListPage extends StatelessWidget {
                 listenable: appInventory.areAppNamesReadyNotifier,
                 builder: (context, child) {
                   return ListenableBuilder(
-                    listenable: Listenable.merge({albumGrouping, dynamicAlbums}),
+                    listenable: Listenable.merge({albumGrouping, dynamicAlbums, ManualFolders.albums}),
                     builder: (context, child) => StreamBuilder<AlbumsChangedEvent>(
                       stream: source.eventBus.on<AlbumsChangedEvent>(),
                       builder: (context, _) {
                         final groupUri = context.watch<FilterGroupNotifier>().value;
-                        final gridItems = getGridItems(context, source, AlbumChipType.values.toSet(), groupUri);
+                        final gridItems = getGridItems(context, source, AlbumChipType.values.toSet(), groupUri, showLocked: true);
                         return StreamBuilder<Set<CollectionFilter>?>(
                           // to update sections by tier
                           stream: covers.packageChangeStream,
@@ -103,8 +103,9 @@ class AlbumListPage extends StatelessWidget {
     BuildContext context,
     CollectionSource source,
     Set<AlbumChipType> albumChipTypes,
-    Uri? groupUri,
-  ) {
+    Uri? groupUri, {
+    bool showLocked = false,
+  }) {
     final groupContent = albumGrouping.getDirectChildren(groupUri);
 
     Set<T> whereTypeRecursively<T>(Set<CollectionFilter> filters) {
@@ -120,7 +121,11 @@ class AlbumListPage extends StatelessWidget {
 
     final listedStoredAlbumPaths = <String>{};
     if (albumChipTypes.contains(AlbumChipType.stored)) {
-      final allAlbums = source.rawAlbums;
+      final allowed = settings.visibleFolders;
+      final allAlbums = {
+        ...source.rawAlbums,
+        if (showLocked) ...ManualFolders.albums.value.where((path) => allowed == null || allowed.contains(path)),
+      };
       if (groupUri == null) {
         final withinGroups = whereTypeRecursively<StoredAlbumFilter>(groupContent).map((v) => v.album).toSet();
         listedStoredAlbumPaths.addAll(allAlbums.whereNot(withinGroups.contains));
