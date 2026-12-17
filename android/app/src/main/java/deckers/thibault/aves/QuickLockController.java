@@ -70,10 +70,6 @@ public final class QuickLockController {
     }
     public void begin(String path,MethodChannel.Result result){
         reply=result;
-        if(!prefs.contains("pinProof")){
-            message("Set your PIN first in Settings → Privacy → Folder PIN & fingerprint.");
-            return;
-        }
         try{
             if(Build.VERSION.SDK_INT<26){message("Android 8 or later is required.");return;}
             String primary=Environment.getExternalStorageDirectory().getAbsolutePath()+"/";
@@ -203,8 +199,12 @@ public final class QuickLockController {
         boolean setup=!prefs.contains("pinProof");
         if(setup&&!hide){message("Gallery PIN unavailable. Check the .nomedia file in a file manager.");return;}
         String title=hide?"Quick lock":"Quick unlock";
-        if(setup||!strongAuth()||!prefs.getBoolean("markerBio",prefs.getBoolean("preferBio",true))){
-            markerPin(hide,title,setup);
+        if(setup){
+            markerPin(hide,"Set gallery PIN",true);
+            return;
+        }
+        if(!strongAuth()||!prefs.getBoolean("markerBio",prefs.getBoolean("preferBio",true))){
+            markerPin(hide,title,false);
             return;
         }
         host.getWindow().getDecorView().post(()->{
@@ -259,10 +259,14 @@ public final class QuickLockController {
             content.addView(bio);
         }
         String info=setup?"Set a PIN of 4–64 digits. Use at least 8 for encryption. Keep it safe.":"Enter your existing PIN to save fingerprint preferences.";
+        if(setup&&!settings){
+            info=label+"\nSet your PIN once to quick lock this folder with .nomedia. Files stay unencrypted."+
+                (supported?"\nNext time, use fingerprint or PIN. Manage fingerprint in Settings → Privacy.":"");
+        }
         if(settings&&!supported)info+="\nStrong biometrics unavailable. Enroll a fingerprint in Android settings.";
-        AlertDialog dialog=builder.setTitle(title).setMessage(settings?info:label+(hide?
+        AlertDialog dialog=builder.setTitle(title).setMessage((settings||setup)?info:label+(hide?
             "\nHides media with .nomedia. File managers can still read it.":"\nShow in galleries again."))
-            .setView(content).setNegativeButton("Cancel",(d,w)->finish()).setPositiveButton(settings?"Save":title,null)
+            .setView(content).setNegativeButton("Cancel",(d,w)->finish()).setPositiveButton(settings?"Save":setup?"Set PIN and lock":title,null)
             .setOnCancelListener(d->finish()).create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
@@ -285,7 +289,10 @@ public final class QuickLockController {
                     boolean enabled=supported&&bio.isChecked();
                     prefs.edit().putBoolean("markerBio",enabled).putBoolean("preferBio",enabled).apply();
                     message(enabled?"Fingerprint enabled • PIN fallback ready":"Gallery PIN enabled");
-                }else changeMarker(hide);
+                }else{
+                    if(setup)prefs.edit().putBoolean("markerBio",supported).putBoolean("preferBio",supported).apply();
+                    changeMarker(hide);
+                }
             }catch(Exception e){pin.setError("PIN check unavailable");}
             finally{Arrays.fill(code,'\0');}
         });
