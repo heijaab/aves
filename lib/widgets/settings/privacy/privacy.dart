@@ -337,7 +337,14 @@ class SettingsTileFolderEncryption extends SettingsTile {
   String title(BuildContext context) => 'Folder encryption';
 
   @override
-  Widget build(BuildContext context) => const ManualFolders();
+  Widget build(BuildContext context) => ListTile(
+    leading: const Icon(Icons.security),
+    title: Text(title(context)),
+    subtitle: const Text('Encrypt or decrypt files with AES'),
+    onTap: () async {
+      await const MethodChannel('hgallery/folders').invokeMethod<void>('open');
+    },
+  );
 }
 
 class SettingsTileFindAlbum extends SettingsTile {
@@ -364,5 +371,12 @@ class SettingsTileQuickLock extends SettingsTile {
   String title(BuildContext context) => 'Quick lock';
 
   @override
-  Widget build(BuildContext context) => const ManualFolders(quickLock: true);
+  Widget build(BuildContext context) => ListTile(
+    leading: const Icon(Icons.lock_outline),
+    title: Text(title(context)),
+    subtitle: const Text('H Gallery only. Other apps can still view files. Tap a locked album to unlock.'),
+    onTap: () async {
+      await const MethodChannel('hgallery/folders').invokeMethod<void>('security');
+    },
+  );
 }

@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart' as foundation;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-class const ManualFolders({super.key, final bool compact = false, final bool quickLock = false}) extends StatefulWidget {
+class const ManualFolders({super.key, final bool compact = false}) extends StatefulWidget {
   static Set<String> _incomplete = {};
   static bool needsCheck(String path) => _incomplete.contains(path);
 
@@ -160,39 +160,22 @@ class _ManualFoldersState extends State<ManualFolders> with WidgetsBindingObserv
     return Column(
       mainAxisSize: .min,
       children: [
-        if (!widget.quickLock) ...[
+        for (final folder in _folders.entries.where((item) => !item.value.startsWith('Gallery only • ')))
           ListTile(
-            leading: const Icon(Icons.security),
-            title: const Text('Folder encryption'),
-            subtitle: const Text('Encrypt or decrypt files with AES'),
-            onTap: _open,
+            leading: const Icon(Icons.enhanced_encryption_outlined),
+            title: Text(folder.value),
+            onTap: () => _open(folder.key),
           ),
-          for (final folder in _folders.entries.where((item) => !item.value.startsWith('Gallery only • ')))
-            ListTile(
-              leading: const Icon(Icons.enhanced_encryption_outlined),
-              title: Text(folder.value),
-              onTap: () => _open(folder.key),
-            ),
-        ] else ...[
+        for (final folder in _folders.entries.where((item) => item.value.startsWith('Gallery only • ')))
           ListTile(
-            leading: const Icon(Icons.lock_outline),
-            title: const Text('Quick lock'),
-            subtitle: const Text('Long-press an album to lock it in H Gallery only. Other apps can still view the files.'),
+            leading: const Icon(Icons.lock_open),
+            title: Text(folder.value.substring('Gallery only • '.length)),
             onTap: () async {
-              await ManualFolders._channel.invokeMethod<void>('security');
+              final primary = await ManualFolders._channel.invokeMethod<String>('root');
+              final path = primary == null ? null : ManualFolders._path(folder.key, primary);
+              if (path != null) await ManualFolders.openAlbum(path);
             },
           ),
-          for (final folder in _folders.entries.where((item) => item.value.startsWith('Gallery only • ')))
-            ListTile(
-              leading: const Icon(Icons.lock_open),
-              title: Text(folder.value.substring('Gallery only • '.length)),
-              onTap: () async {
-                final primary = await ManualFolders._channel.invokeMethod<String>('root');
-                final path = primary == null ? null : ManualFolders._path(folder.key, primary);
-                if (path != null) await ManualFolders.openAlbum(path);
-              },
-            ),
-        ],
       ],
     );
   }
