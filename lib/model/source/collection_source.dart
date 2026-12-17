@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:aves/widgets/manual_folders.dart';
+
 import 'package:aves/model/covers.dart';
 import 'package:aves/model/entry/entry.dart';
 import 'package:aves/model/entry/extensions/catalog.dart';
@@ -97,6 +99,7 @@ abstract class CollectionSource with SourceBase, AlbumMixin, CountryMixin, Place
     settings.updateStream.where((event) => event.key == SettingKeys.visibleFoldersKey).listen((_) {
       _onFilterVisibilityChanged({});
     });
+    ManualFolders.hidden.addListener(_onMarkersChanged);
     vaults.lockStateChangeNotifier.addListener(_onVaultsChanged);
   }
 
@@ -107,6 +110,7 @@ abstract class CollectionSource with SourceBase, AlbumMixin, CountryMixin, Place
     }
     stateNotifier.dispose();
     progressNotifier.dispose();
+    ManualFolders.hidden.removeListener(_onMarkersChanged);
     vaults.lockStateChangeNotifier.removeListener(_onVaultsChanged);
     _disposeAllEntries();
   }
@@ -172,12 +176,12 @@ abstract class CollectionSource with SourceBase, AlbumMixin, CountryMixin, Place
       ..._getAppHiddenFilters(),
     };
     final folders = settings.visibleFolders;
-    return entries.where((entry) => (folders == null || folders.contains(entry.directory)) && !hiddenFilters.any((filter) => filter.test(entry)));
+    return entries.where((entry) => !ManualFolders.hides(entry.directory) && (folders == null || folders.contains(entry.directory)) && !hiddenFilters.any((filter) => filter.test(entry)));
   }
 
   Iterable<AvesEntry> _applyTrashFilter(Iterable<AvesEntry> entries) {
     final hiddenFilters = _getAppHiddenFilters();
-    return entries.where(TrashFilter.instance.test).where((entry) => !hiddenFilters.any((filter) => filter.test(entry)));
+    return entries.where(TrashFilter.instance.test).where((entry) => !ManualFolders.hides(entry.directory) && !hiddenFilters.any((filter) => filter.test(entry)));
   }
 
   void _invalidate({Set<AvesEntry>? entries, bool notify = true}) {
@@ -667,6 +671,8 @@ abstract class CollectionSource with SourceBase, AlbumMixin, CountryMixin, Place
       analyze(null, entries: candidateEntries);
     }
   }
+
+  void _onMarkersChanged() => _onFilterVisibilityChanged({});
 
   void _onVaultsChanged() {
     final newlyVisibleFilters = vaults.vaultDirectories.whereNot(vaults.isLocked).map((v) => StoredAlbumFilter(v, null)).toSet();

@@ -1,9 +1,13 @@
+import 'package:flutter/foundation.dart' as foundation;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 class const ManualFolders({super.key, final bool compact = false}) extends StatefulWidget {
   static Set<String> _incomplete = {};
   static bool needsCheck(String path) => _incomplete.contains(path);
+
+  static final hidden = ValueNotifier<Set<String>>({});
+  static bool hides(String? dir) => dir != null && hidden.value.any((root) => dir == root || dir.startsWith('$root/'));
 
   static final albums = ValueNotifier<Set<String>>({});
   static const _channel = MethodChannel('hgallery/folders');
@@ -57,6 +61,12 @@ class _ManualFoldersState extends State<ManualFolders> with WidgetsBindingObserv
             .map((item) => ManualFolders._path(item.key, primary))
             .nonNulls
             .toSet();
+        final marked = folders.entries
+            .where((item) => item.value.startsWith('.nomedia • '))
+            .map((item) => ManualFolders._path(item.key, primary))
+            .nonNulls
+            .toSet();
+        if (!foundation.setEquals(marked, ManualFolders.hidden.value)) ManualFolders.hidden.value = marked;
         ManualFolders.albums.value = folders.keys.map((uri) => ManualFolders._path(uri, primary)).nonNulls.toSet();
         setState(() => _folders = folders);
       }
@@ -78,12 +88,12 @@ class _ManualFoldersState extends State<ManualFolders> with WidgetsBindingObserv
         ListTile(
           leading: const Icon(Icons.folder_special_outlined),
           title: const Text('Folder lock'),
-          subtitle: const Text('Fast Lock, encrypt or restore a folder'),
+          subtitle: const Text('Hide with .nomedia or encrypt files'),
           onTap: _open,
         ),
         for (final folder in _folders.entries)
           ListTile(
-            leading: Icon(folder.value.startsWith('Unlocked • ') ? Icons.lock_open : Icons.lock_outline),
+            leading: const Icon(Icons.lock_outline),
             title: Text(folder.value),
             onTap: () => _open(folder.key),
           ),
