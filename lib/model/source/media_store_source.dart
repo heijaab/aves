@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:aves/model/covers.dart';
 import 'package:aves/model/dynamic_albums.dart';
@@ -10,6 +11,7 @@ import 'package:aves/model/grouping/common.dart';
 import 'package:aves/model/settings/settings.dart';
 import 'package:aves/model/source/analysis_controller.dart';
 import 'package:aves/model/source/collection_source.dart';
+import 'package:aves/model/source/filter_summary.dart';
 import 'package:aves/model/vaults/vaults.dart';
 import 'package:aves/services/common/services.dart';
 import 'package:aves/theme/durations.dart';
@@ -19,6 +21,7 @@ import 'package:aves/widgets/manual_folders.dart';
 import 'package:aves_model/aves_model.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class MediaStoreSource extends CollectionSource {
   final Debouncer _changeDebouncer = Debouncer(delay: ADurations.mediaContentChangeDebounceDelay);
@@ -46,8 +49,7 @@ class MediaStoreSource extends CollectionSource {
     _targetScope = scope;
     await reportService.log('$runtimeType init target scope=$scope');
     _essentialLoader ??= _loadEssentials();
-    await _essentialLoader;
-    await ManualFolders.loadLocks();
+    await Future.wait<void>([_essentialLoader!, ManualFolders.loadLocks()]);
     addDirectories(albums: settings.pinnedFilters.whereType<StoredAlbumFilter>().map((v) => v.album).toSet());
     await updateGeneration();
     unawaited(
@@ -85,6 +87,59 @@ class MediaStoreSource extends CollectionSource {
     debugPrint('$runtimeType load essentials complete in ${stopwatch.elapsed.inMilliseconds}ms');
   }
 
+  static const _previewKey = 'hGalleryAlbumIndex1';
+  bool _firstLoad = true;
+
+  Future<void> _savePreview() async {
+    try {
+      final rows = <List<int>>[];
+      for (final path in rawAlbums) {
+        if (ManualFolders.hides(path) || vaults.isVault(path)) continue;
+        final filter = StoredAlbumFilter(path, null);
+        final entry = albumRecentEntry(filter);
+        if (entry == null || entry.directory != path || entry.origin != EntryOrigins.mediaStoreContent) continue;
+        rows.add([entry.id, albumEntryCount(filter), albumSize(filter)]);
+        if (rows.length >= 500) break;
+      }
+      await SharedPreferencesAsync().setString(_previewKey, jsonEncode(rows));
+    } catch (error) {
+      debugPrint('Album index write skipped: $error');
+    }
+  }
+
+  Future<void> _restorePreview() async {
+    try {
+      if (settings.hiddenFilters.isNotEmpty) return;
+      final data = await SharedPreferencesAsync().getString(_previewKey);
+      if (data == null) return;
+      final rows = <int, List<int>>{};
+      for (final row in (jsonDecode(data) as List).take(500)) {
+        final values = List<int>.from(row as List);
+        if (values.length == 3) rows[values.first] = values;
+      }
+      if (rows.isEmpty) return;
+      final entries = await localMediaDb.loadEntriesById(rows.keys.toSet());
+      final allowed = settings.visibleFolders;
+      final candidates = entries.where((entry) {
+        final path = entry.directory;
+        return path != null && !entry.trashed && entry.origin == EntryOrigins.mediaStoreContent &&
+            !ManualFolders.hides(path) && !vaults.isVault(path) && (allowed == null || allowed.contains(path));
+      }).toList();
+      if (candidates.isEmpty) return;
+      final missing = (await mediaStoreService.checkObsoleteContentIds(candidates.map((e) => e.contentId).toList())).toSet();
+      final moved = (await mediaStoreService.checkObsoletePaths({for (final e in candidates) e.contentId: e.path})).toSet();
+      for (final entry in candidates) {
+        if (missing.contains(entry.contentId) || moved.contains(entry.contentId)) continue;
+        final row = rows[entry.id]!;
+        albumPreview[entry.directory!] = FilterSummary(entryCount: row[1], size: row[2], recentEntry: entry);
+      }
+      if (albumPreview.isNotEmpty) notifyAlbumsChanged();
+    } catch (error) {
+      albumPreview.clear();
+      debugPrint('Album index read skipped: $error');
+    }
+  }
+
   Future<void> _loadEntries({
     AnalysisController? analysisController,
     required bool loadTopEntriesFirst,
@@ -98,7 +153,10 @@ class MediaStoreSource extends CollectionSource {
     final scopeDirectory = scopeAlbumFilters != null && scopeAlbumFilters.length == 1 ? scopeAlbumFilters.first.album : null;
 
     final Set<AvesEntry> topEntries = {};
-    if (loadTopEntriesFirst) {
+    final preview = _firstLoad && (_targetScope?.isEmpty ?? true) && _canAnalyze;
+    _firstLoad = false;
+    if (preview) await _restorePreview();
+    if (loadTopEntriesFirst && albumPreview.isEmpty) {
       final topIds = settings.topEntryIds?.toSet();
       if (topIds != null) {
         debugPrint('$runtimeType load ${stopwatch.elapsed} load ${topIds.length} top entries');
@@ -133,6 +191,7 @@ class MediaStoreSource extends CollectionSource {
     debugPrint('$runtimeType load ${stopwatch.elapsed} add known entries');
     // add entries without notifying, so that the collection is not refreshed
     // with items that may be hidden right away because of their metadata
+    albumPreview.clear();
     addEntries(knownEntries, notify: false);
     // but use album notification without waiting for cataloguing
     // so that it is more reactive when picking an album in view mode
@@ -266,6 +325,7 @@ class MediaStoreSource extends CollectionSource {
               // not only visible entries, as hidden and vault items may be analyzed
               analysisEntries = allEntries.where((entry) => analysisIds.contains(entry.id)).toSet();
             }
+            if ((_targetScope?.isEmpty ?? true)) unawaited(_savePreview());
             await analyze(analysisController, entries: analysisEntries);
 
             // the home page may not reflect the current derived filters

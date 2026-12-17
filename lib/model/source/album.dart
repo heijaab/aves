@@ -1,4 +1,5 @@
 import 'package:aves/model/entry/entry.dart';
+import 'package:aves/model/entry/sort.dart';
 import 'package:aves/model/filters/container/album_group.dart';
 import 'package:aves/model/filters/container/dynamic_album.dart';
 import 'package:aves/model/filters/covered/stored_album.dart';
@@ -16,6 +17,9 @@ import 'package:flutter/widgets.dart';
 mixin AlbumMixin on SourceBase {
   final Set<String> _directories = {};
   final Set<String> _newAlbums = {};
+
+  // Read-only startup data. Never add preview rows to the live collection.
+  final Map<String, FilterSummary> albumPreview = {};
 
   List<String> get rawAlbums => List.unmodifiable(_directories);
 
@@ -47,7 +51,11 @@ mixin AlbumMixin on SourceBase {
   }
 
   Map<String, AvesEntry?> getAlbumEntries() {
-    final entries = sortedEntriesByDate;
+    final firstByFolder = <String, AvesEntry>{};
+    for (final entry in sortedEntriesByDate) {
+      final folder = entry.directory;
+      if (folder != null) firstByFolder.putIfAbsent(folder, () => entry);
+    }
     final regularAlbums = <String>[], appAlbums = <String>[], specialAlbums = <String>[];
     for (final album in rawAlbums) {
       switch (androidFileUtils.getAlbumType(album)) {
@@ -63,7 +71,7 @@ mixin AlbumMixin on SourceBase {
       [...specialAlbums, ...appAlbums, ...regularAlbums].map(
         (album) => MapEntry(
           album,
-          entries.firstWhereOrNull((entry) => entry.directory == album),
+          firstByFolder[album],
         ),
       ),
     );
@@ -171,12 +179,15 @@ mixin AlbumMixin on SourceBase {
     final sizes = <String, int>{};
     final recentEntries = <String, AvesEntry?>{};
 
-    sortedEntriesByDate.forEach((entry) {
+    visibleEntries.forEach((entry) {
       final album = entry.directory;
       if (album != null) {
         entryCounts[album] = (entryCounts[album] ?? 0) + 1;
         sizes[album] = (sizes[album] ?? 0) + (entry.sizeBytes ?? 0);
-        recentEntries.putIfAbsent(album, () => entry);
+        final latest = recentEntries[album];
+        if (latest == null || AvesEntrySort.compareByDate(entry, latest) < 0) {
+          recentEntries[album] = entry;
+        }
       }
     });
 
@@ -194,6 +205,10 @@ mixin AlbumMixin on SourceBase {
   }
 
   FilterSummary _getSummary(AlbumBaseFilter filter) {
+    if (filter is StoredAlbumFilter) {
+      final preview = albumPreview[filter.album];
+      if (preview != null) return preview;
+    }
     if (_filterSummary.isEmpty) {
       _computeStoredAlbumSummaries();
     }
@@ -230,7 +245,10 @@ mixin AlbumMixin on SourceBase {
 
   final Map<String, String> _albumDisplayNamesWithContext = {}, _albumDisplayNamesWithoutContext = {};
 
+  Set<String>? _lowercaseAlbums;
+
   void invalidateStoredAlbumDisplayNames() {
+    _lowercaseAlbums = null;
     _albumDisplayNamesWithContext.clear();
     _albumDisplayNamesWithoutContext.clear();
   }
@@ -256,7 +274,7 @@ mixin AlbumMixin on SourceBase {
       return volume.getDescription(context);
     }
 
-    String unique(String dirPath, Set<String> others) {
+    String unique(String dirPath, Iterable<String> others) {
       final parts = pContext.split(dirPath);
       for (var i = parts.length - 1; i > 0; i--) {
         final name = pContext.joinAll(['', ...parts.skip(i)]);
@@ -266,7 +284,9 @@ mixin AlbumMixin on SourceBase {
       return dirPath;
     }
 
-    final otherAlbumsOnDevice = _directories.nonNulls.where((item) => item != dirPath).map((v) => v.toLowerCase()).toSet();
+    final lowerPath = dirPath.toLowerCase();
+    final paths = _lowercaseAlbums ??= _directories.map((v) => v.toLowerCase()).toSet();
+    final otherAlbumsOnDevice = paths.where((v) => v != lowerPath);
     final uniqueNameInDevice = unique(dirPath, otherAlbumsOnDevice);
     if (uniqueNameInDevice.length <= relativeDir.length) {
       return uniqueNameInDevice;

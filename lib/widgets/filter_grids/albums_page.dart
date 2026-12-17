@@ -72,7 +72,9 @@ class AlbumListPage extends StatelessWidget {
                         return StreamBuilder<Set<CollectionFilter>?>(
                           // to update sections by tier
                           stream: covers.packageChangeStream,
-                          builder: (context, _) => FilterNavigationPage<AlbumBaseFilter, AlbumChipSetActionDelegate>(
+                          builder: (context, _) => IgnorePointer(
+                            ignoring: source.albumPreview.isNotEmpty,
+                            child: FilterNavigationPage<AlbumBaseFilter, AlbumChipSetActionDelegate>(
                             source: source,
                             title: context.l10n.albumPageTitle,
                             sortFactor: settings.albumSortFactor,
@@ -83,6 +85,7 @@ class AlbumListPage extends StatelessWidget {
                             emptyBuilder: () => EmptyContent(
                               icon: AIcons.album,
                               text: context.l10n.albumEmpty,
+                            ),
                             ),
                           ),
                         );
@@ -127,6 +130,7 @@ class AlbumListPage extends StatelessWidget {
       final allowed = settings.visibleFolders;
       final allAlbums = {
         ...source.rawAlbums,
+        if (showLocked) ...source.albumPreview.keys.where((path) => !ManualFolders.hides(path) && (allowed == null || allowed.contains(path))),
         if (showLocked) ...ManualFolders.recent.value.where((path) => !ManualFolders.hides(path) && (allowed == null || allowed.contains(path))),
         if (showLocked) ...ManualFolders.albums.value.where((path) => allowed == null || allowed.contains(path)),
       };
