@@ -54,6 +54,8 @@ class _OfflineStudioState extends State<OfflineStudio> {
   void _put(String group, String path) => (_groups[group] ??= {}).add(path);
 
   void _index(String path, Map<Object?, Object?> row) {
+    final warnings = (row['warnings'] as List?)?.cast<String>();
+    if (warnings != null && warnings.isNotEmpty) _error = 'Partial results • ${warnings.join(' / ')}';
     _info[path] = row;
     _put('All', path);
     final tags = (row['tags'] as List).cast<String>();
@@ -122,8 +124,9 @@ class _OfflineStudioState extends State<OfflineStudio> {
         consecutive = 0;
       } on PlatformException catch (e) {
         _failed++;
+        _error = 'Skipped photo • ${e.message}';
         if (++consecutive >= 5) {
-          _error = 'Scan paused • ${e.message}. Check photo access.';
+          _error = 'Scan paused • ${e.message}';
           break;
         }
       }
@@ -137,7 +140,12 @@ class _OfflineStudioState extends State<OfflineStudio> {
     if (q.isEmpty || _busy) return;
     setState(() => _busy = true);
     try {
-      final ranked = await _ai.invokeListMethod<String>('search', q);
+      List<String>? ranked;
+      try {
+        ranked = await _ai.invokeListMethod<String>('search', q);
+      } on PlatformException catch (e) {
+        _error = 'Using text and tags • ${e.message}';
+      }
       if (!mounted) return;
       final matches = _info.keys.where((p) {
         final row = _info[p]!;
@@ -224,7 +232,7 @@ class _OfflineStudioState extends State<OfflineStudio> {
                   Text('$_cursor of ${_paths.length} photos checked  •  $_failed skipped'),
                   const SizedBox(height: 8),
                   LinearProgressIndicator(value: _busy ? null : _paths.isEmpty ? 0 : _cursor / _paths.length),
-                  if (_error != null) Text(_error!),
+                  if (_error != null) Text(_error!, maxLines: 3, overflow: TextOverflow.ellipsis),
                   if (_cursor < _paths.length || _running)
                     FilledButton.icon(
                       onPressed: _busy ? null : _scan,

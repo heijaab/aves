@@ -52,9 +52,14 @@ public final class OfflineAI implements MethodChannel.MethodCallHandler {
                 }
                 ui.post(()->reply.success(result));
             }catch(Exception|LinkageError|OutOfMemoryError e){
-                ui.post(()->reply.error("local",e.getClass().getSimpleName(),null));
+                ui.post(()->reply.error("local",diagnosis(call.method,e),null));
             }
         });
+    }
+    private static String diagnosis(String stage,Throwable e){
+        while(e.getCause()!=null && e.getCause()!=e)e=e.getCause();
+        StackTraceElement[] trace=e.getStackTrace();
+        return stage+" • "+e.getClass().getSimpleName()+(trace.length==0?"":" at "+trace[0].getMethodName()+" "+trace[0].getLineNumber());
     }
     private void release(){
         for(OrtSession s:sessions.values())try{s.close();}catch(Exception ignored){}
@@ -65,14 +70,27 @@ public final class OfflineAI implements MethodChannel.MethodCallHandler {
     private OrtSession session(String name)throws Exception{
         OrtSession s=sessions.get(name);
         if(s==null){
+            OrtEnvironment env=OrtEnvironment.getEnvironment();
             try(android.content.res.AssetFileDescriptor fd=app.getAssets().openFd("hg/"+name+".onnx");
                 FileInputStream in=new FileInputStream(fd.getFileDescriptor());
                 OrtSession.SessionOptions opts=new OrtSession.SessionOptions()){
                 opts.setIntraOpNumThreads(2);opts.setInterOpNumThreads(1);
                 opts.setMemoryPatternOptimization(false);
                 ByteBuffer model=in.getChannel().map(FileChannel.MapMode.READ_ONLY,fd.getStartOffset(),fd.getLength());
-                s=OrtEnvironment.getEnvironment().createSession(model,opts);
+                s=env.createSession(model.order(ByteOrder.nativeOrder()),opts);
                 sessions.put(name,s);
+            }catch(Exception mapped){
+                File model=File.createTempFile("hg-", ".onnx",app.getCacheDir());
+                try(OrtSession.SessionOptions opts=new OrtSession.SessionOptions()){
+                    try(InputStream source=app.getAssets().open("hg/"+name+".onnx");
+                        OutputStream out=new FileOutputStream(model)){
+                        byte[] buf=new byte[131072];int n;
+                        while((n=source.read(buf))!=-1)out.write(buf,0,n);
+                    }
+                    opts.setIntraOpNumThreads(2);opts.setInterOpNumThreads(1);
+                    s=env.createSession(model.getAbsolutePath(),opts);
+                    sessions.put(name,s);
+                }finally{model.delete();}
             }
         }
         return s;
@@ -124,10 +142,13 @@ public final class OfflineAI implements MethodChannel.MethodCallHandler {
                 d.setTargetSize(Math.max(1,(int)(w*ratio)),Math.max(1,(int)(h*ratio)));
             });
         }
-        BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;
+        return legacyDecode(f,limit);
+    }
+    private Bitmap legacyDecode(File f,int limit)throws IOException{
+        BitmapFactory.Options o=new BitmapFactory.Options();o.inSampleSize=1;o.inJustDecodeBounds=true;
         BitmapFactory.decodeFile(f.getPath(),o);o.inJustDecodeBounds=false;
         while(Math.max(o.outWidth,o.outHeight)/o.inSampleSize>limit)o.inSampleSize*=2;
-        return Objects.requireNonNull(BitmapFactory.decodeFile(f.getPath(),o));
+        Bitmap b=BitmapFactory.decodeFile(f.getPath(),o);if(b==null)throw new IOException();return b;
     }
     private static int gray(int p){return (77*Color.red(p)+150*Color.green(p)+29*Color.blue(p))>>8;}
     private double sharpness(Bitmap b){
@@ -167,27 +188,41 @@ public final class OfflineAI implements MethodChannel.MethodCallHandler {
         return best+1;
     }
     private Map<String,Object> scan(String path)throws Exception{
-        File f=allowed(path);Bitmap b=decode(f,1280);
+        File f=allowed(path);Bitmap b;
+        try{b=decode(f,1280);}catch(Exception failed){
+            b=legacyDecode(f,1280);
+        }
         try{
-            InputImage in=InputImage.fromBitmap(b,0);
+
             Map<String,Object> row=new HashMap<>();
             row.put("digest",digest(f));row.put("blur",sharpness(b)<85);
             row.put("hash",dhash(b));row.put("ratio",(double)b.getWidth()/b.getHeight());
-            if(reader==null)reader=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-            if(labeler==null)labeler=ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS);
-            if(detector==null)detector=FaceDetection.getClient(new FaceDetectorOptions.Builder()
-                .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL).build());
-            List<String> tags=new ArrayList<>();
-            for(ImageLabel t:Tasks.await(labeler.process(in)))if(t.getConfidence()>=.64f)tags.add(t.getText());
-            row.put("tags",tags);row.put("text",Tasks.await(reader.process(in)).getText());
+            List<String> tags=new ArrayList<>(), warnings=new ArrayList<>();
             List<Integer> ids=new ArrayList<>();
-            for(Face face:Tasks.await(detector.process(in))){int id=person(b,face);if(id>0)ids.add(id);}
-            row.put("people",ids);
+            row.put("tags",tags);row.put("people",ids);row.put("text","");row.put("warnings",warnings);
+            try{
+                if(labeler==null)labeler=ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS);
+                for(ImageLabel t:Tasks.await(labeler.process(InputImage.fromBitmap(b,0))))
+                    if(t.getConfidence()>=.64f)tags.add(t.getText());
+            }catch(Exception|LinkageError e){warnings.add(diagnosis("Labels",e));}
+            try{
+                if(reader==null)reader=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+                row.put("text",Tasks.await(reader.process(InputImage.fromBitmap(b,0))).getText());
+            }catch(Exception|LinkageError e){warnings.add(diagnosis("OCR",e));}
+            try{
+                if(detector==null)detector=FaceDetection.getClient(new FaceDetectorOptions.Builder()
+                    .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL).build());
+                for(Face face:Tasks.await(detector.process(InputImage.fromBitmap(b,0)))){
+                    int id=person(b,face);if(id>0)ids.add(id);
+                }
+            }catch(Exception|LinkageError e){warnings.add(diagnosis("Faces",e));}
+            try{
             int w=b.getWidth(),h=b.getHeight(),side=Math.min(w,h);
             Bitmap center=Bitmap.createBitmap(b,(w-side)/2,(h-side)/2,side,side);
             float[] v=rgb(center,224,new float[]{122.77f,116.75f,104.09f},new float[]{68.5f,66.63f,70.32f});
             if(center!=b)center.recycle();
             images.put(path,norm(infer("vision",v,3,224)));
+            }catch(Exception|LinkageError e){warnings.add(diagnosis("Visual search",e));}
             return row;
         }finally{b.recycle();}
     }

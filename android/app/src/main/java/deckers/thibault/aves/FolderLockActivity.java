@@ -323,7 +323,7 @@ public final class FolderLockActivity extends Activity {
             return c.getString(0);
         }
     }
-    private final java.util.concurrent.ExecutorService verifier=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ExecutorService verifier=java.util.concurrent.Executors.newFixedThreadPool(2);
     private void transform(Item item,byte[] key,boolean unlock)throws Exception{
         String name=UUID.randomUUID()+EXT;
         if(unlock)name=Objects.requireNonNull(item.original);
@@ -363,12 +363,51 @@ public final class FolderLockActivity extends Activity {
     }
     @Override protected void onDestroy(){if(!busy)verifier.shutdown();super.onDestroy();}
     @Override public void onBackPressed(){if(!busy)super.onBackPressed();}
+    private int batch(List<Item> items,byte[] key,boolean unlock,boolean headers,
+                      java.util.concurrent.atomic.AtomicInteger completed)throws Exception{
+        final int total=items.size();
+        java.util.concurrent.atomic.AtomicInteger next=new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicReference<Exception> failure=new java.util.concurrent.atomic.AtomicReference<>();
+        Runnable work=()->{
+            try{
+                while(failure.get()==null){
+                    int index=next.getAndIncrement();
+                    if(index>=total)return;
+                    if(isFinishing()||isDestroyed())throw new IOException();
+                    Item item=items.get(index);
+                    if(headers){
+                        try(InputStream in=new BufferedInputStream(Objects.requireNonNull(
+                            getContentResolver().openInputStream(item.uri)),4096)){
+                            item.original=FolderCipher.read(in,null,key,salt);
+                        }
+                    }else transform(item,key,unlock);
+                    int count=completed.incrementAndGet();
+                    if(count==1||count==total||count%Math.max(1,total/100)==0)runOnUiThread(()->{
+                        if(isDestroyed())return;
+                        progress.setIndeterminate(false);progress.setProgress(count,false);
+                        status.setText(label+"\n"+(headers?"Checking headers • ":unlock?"Unlocking • ":"Locking • ")+count+" of "+total);
+                    });
+                }
+            }catch(Exception e){failure.compareAndSet(null,e);}
+            catch(Error e){failure.compareAndSet(null,new IOException(e));}
+            finally{if(!headers)FolderCipher.clearBuffers();}
+        };
+        Thread second=total>1?new Thread(work):null;
+        if(second!=null)second.start();
+        work.run();
+        if(second!=null)while(second.isAlive()){
+            try{second.join();}catch(InterruptedException e){failure.compareAndSet(null,e);}
+        }
+        if(failure.get()!=null)throw failure.get();
+        if(completed.get()!=total)throw new IOException();
+        return total;
+    }
     private void run(char[] pin,byte[] supplied,boolean useBio){
         if(!running.compareAndSet(false,true)){message("Another operation is in progress.");return;}
         busy=true;
         boolean unlock=!sealed.isEmpty();
         List<Item> files=unlock?sealed:plain;
-        page(unlock?"Unlocking folder":"Locking folder",label+"\nPreparing files…");
+        page(unlock?"Unlocking folder":"Locking folder",label+"\nSecuring key…");
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         progress.setMax(files.size());progress.setIndeterminate(true);
         progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
@@ -378,6 +417,7 @@ public final class FolderLockActivity extends Activity {
         new Thread(()->{
             byte[] key=supplied;
             int done=0;
+            java.util.concurrent.atomic.AtomicInteger finished=new java.util.concurrent.atomic.AtomicInteger();
             String result;
             String pref="tree:"+tree;
             boolean enrolled=false;
@@ -389,23 +429,14 @@ public final class FolderLockActivity extends Activity {
                 }
                 if(key==null)key=FolderCipher.derive(pin,salt);
                 if(useBio)try{enroll(key);enrolled=true;}catch(Exception ignored){}
-                if(unlock){
-                    for(Item item:files)try(InputStream check=new BufferedInputStream(Objects.requireNonNull(getContentResolver().openInputStream(item.uri)),4096)){
-                        item.original=FolderCipher.read(check,null,key,salt);
-                    }
-                }
+                if(unlock)batch(files,key,true,true,new java.util.concurrent.atomic.AtomicInteger());
                 preflight=false;
                 if(!prefs.edit().putString(pref,"Processing • "+label).commit())throw new IOException();
-                for(Item item:files){
-                    if(isFinishing()||isDestroyed())throw new IOException();
-                    transform(item,key,unlock);
-                    done++;
-                    final int count=done,total=files.size();
-                    if(count==1||count==total||count%Math.max(1,total/100)==0)runOnUiThread(()->{
-                        progress.setIndeterminate(false);progress.setProgress(count,true);
-                        status.setText(label+"\n"+count+" of "+total+" verified  •  "+(100L*count/total)+"%");
-                    });
-                }
+                runOnUiThread(()->{
+                    progress.setProgress(0,false);
+                    status.setText(label+"\n"+(unlock?"Unlocking":"Locking")+" • "+files.size()+" files");
+                });
+                done=batch(files,key,unlock,false,finished);
                 if(unlock){
                     sealed.clear();plain.clear();
                     scan(DocumentsContract.getTreeDocumentId(tree),0);
@@ -431,10 +462,10 @@ public final class FolderLockActivity extends Activity {
                     });
                     return;
                 }
+                done=finished.get();
                 if(done>0||!unlock)prefs.edit().putString(pref,"Check folder • "+label).commit();
                 result="Stopped after "+done+" files. Check the PIN, available space, access and conflicting names. Some files may still be readable. Keep all .hgv3 files and select this folder again to recover them.";
             }finally{
-                FolderCipher.clearBuffers();
                 if(pin!=null)Arrays.fill(pin,'\0');
                 if(key!=null)Arrays.fill(key,(byte)0);
                 if(!preflight)verifier.shutdown();
