@@ -230,9 +230,9 @@ public final class FolderLockActivity extends Activity {
         CheckBox bio=new CheckBox(this);
         if(!unlock&&strongAuth()){
             bio.setText("Enable fingerprint for locking and unlocking");bio.setTextColor(ink);
-            bio.setChecked(prefs.getBoolean("preferBio",false));add(bio);
+            bio.setChecked(prefs.getBoolean("preferBio",setup));add(bio);
         }
-        Button submit=button(unlock?"Unlock with PIN":"Lock folder",()->{
+        Button submit=button(unlock?"Unlock with PIN":setup?"Set PIN and lock":"Lock with PIN",()->{
             String code=pin.getText().toString();
             if(!code.matches("[0-9]{4,64}")||(setup&&!code.equals(confirm.getText().toString()))){
                 pin.setError(unlock?"Enter the folder PIN":"Use 4–64 digits. Longer PINs are safer.");pin.requestFocus();return;
@@ -250,7 +250,7 @@ public final class FolderLockActivity extends Activity {
             submit.performClick();return true;
         });
         button("Cancel",this::finish);
-        if(unlock&&fingerprint&&!bioTried)box.post(()->{if(!isFinishing()&&!isDestroyed()&&!busy)biometric();});
+        if(fingerprint&&!bioTried)box.post(()->{if(!isFinishing()&&!isDestroyed()&&!busy)biometric();});
         else pin.requestFocus();
     }
     // Check the shared PIN without keeping a plaintext or reversible copy.
@@ -297,7 +297,7 @@ public final class FolderLockActivity extends Activity {
             KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);
             Cipher c=Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
             c.init(Cipher.DECRYPT_MODE,ks.getKey("hg."+credential,null),oaep());
-            new BiometricPrompt.Builder(this).setTitle(locking?"Lock folder":"Unlock folder").setSubtitle(label)
+            new BiometricPrompt.Builder(this).setTitle(locking?"Lock folder":"Unlock folder").setSubtitle(label+" • "+(locking?plain.size():sealed.size())+" files")
                 .setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)
                 .setNegativeButton("Use PIN",getMainExecutor(),(d,w)->{}).build()
                 .authenticate(new BiometricPrompt.CryptoObject(c),new CancellationSignal(),getMainExecutor(),new BiometricPrompt.AuthenticationCallback(){
@@ -317,7 +317,7 @@ public final class FolderLockActivity extends Activity {
     private void usePin(){if(isFinishing()||isDestroyed())return; Toast.makeText(this,"Use the folder PIN instead",Toast.LENGTH_SHORT).show();}
 
     private InputStream input(Uri uri)throws Exception{
-        return new BufferedInputStream(Objects.requireNonNull(getContentResolver().openInputStream(uri)),65536);
+        return new BufferedInputStream(Objects.requireNonNull(getContentResolver().openInputStream(uri)),8192);
     }
     private byte[] hash(Uri uri)throws Exception{
         MessageDigest md=MessageDigest.getInstance("SHA-256");
@@ -332,7 +332,29 @@ public final class FolderLockActivity extends Activity {
             return c.getString(0);
         }
     }
-    private final java.util.concurrent.ExecutorService verifier=java.util.concurrent.Executors.newFixedThreadPool(5);
+    // Only trust precise timestamps on regular files from Android local storage.
+    // Other providers and coarse filesystems retain the full source hash check.
+    private static android.system.StructStat snapshot(Uri uri,ParcelFileDescriptor fd){
+        if(Build.VERSION.SDK_INT<27||!AUTHORITY.equals(uri.getAuthority()))return null;
+        try{
+            android.system.StructStat st=android.system.Os.fstat(fd.getFileDescriptor());
+            if(!android.system.OsConstants.S_ISREG(st.st_mode)||st.st_ino==0||st.st_nlink<1||
+                st.st_ctim.tv_nsec==0||st.st_mtim.tv_nsec==0)return null;
+            return st;
+        }catch(android.system.ErrnoException e){return null;}
+    }
+    private boolean unchanged(Item item,android.system.StructStat before,byte[] expected)throws Exception{
+        if(before!=null&&Build.VERSION.SDK_INT>=27){
+            try(ParcelFileDescriptor fd=Objects.requireNonNull(getContentResolver().openFileDescriptor(item.uri,"r"))){
+                android.system.StructStat after=snapshot(item.uri,fd);
+                if(after!=null)return before.st_dev==after.st_dev&&before.st_ino==after.st_ino&&
+                    before.st_size==item.size&&after.st_size==item.size&&
+                    before.st_ctim.equals(after.st_ctim)&&before.st_mtim.equals(after.st_mtim);
+            }
+        }
+        return MessageDigest.isEqual(expected,hash(item.uri));
+    }
+    private final java.util.concurrent.ExecutorService verifier=java.util.concurrent.Executors.newFixedThreadPool(2);
     private void transform(Item item,byte[] key,boolean unlock)throws Exception{
         String name=UUID.randomUUID()+EXT;
 
@@ -341,7 +363,11 @@ public final class FolderLockActivity extends Activity {
         boolean committed=false;
         try{
             MessageDigest md=MessageDigest.getInstance("SHA-256");
-            try(InputStream in=input(item.uri); OutputStream out=new BufferedOutputStream(Objects.requireNonNull(resolver.openOutputStream(temp,"wt")),65536)){
+            android.system.StructStat before;
+            try(ParcelFileDescriptor source=Objects.requireNonNull(resolver.openFileDescriptor(item.uri,"r"));
+                InputStream in=new BufferedInputStream(new ParcelFileDescriptor.AutoCloseInputStream(source),8192);
+                OutputStream out=new BufferedOutputStream(Objects.requireNonNull(resolver.openOutputStream(temp,"wt")),8192)){
+                before=unlock?null:snapshot(item.uri,source);
                 if(unlock){
                     name=FolderCipher.read(in,new DigestOutputStream(out,md),key,salt);
                 }
@@ -351,7 +377,7 @@ public final class FolderLockActivity extends Activity {
             if(unlock){
                 if(!MessageDigest.isEqual(expected,hash(temp)))throw new IOException();
             }else{
-                java.util.concurrent.Future<byte[]> original=verifier.submit(()->hash(item.uri));
+                java.util.concurrent.Future<byte[]> original=before==null?verifier.submit(()->hash(item.uri)):null;
                 try(InputStream check=input(temp)){
                     OutputStream sink=new OutputStream(){
                         public void write(int b){md.update((byte)b);}
@@ -359,11 +385,15 @@ public final class FolderLockActivity extends Activity {
                     };
                     if(!item.name.equals(FolderCipher.read(check,sink,key,salt)))throw new IOException();
                 }
-                if(!MessageDigest.isEqual(expected,md.digest())||!MessageDigest.isEqual(expected,original.get()))throw new IOException();
+                if(!MessageDigest.isEqual(expected,md.digest()))throw new IOException();
+                if(original==null?!unchanged(item,before,expected):!MessageDigest.isEqual(expected,original.get()))
+                    throw new IOException("Source changed during encryption");
             }
             Uri result=Objects.requireNonNull(DocumentsContract.renameDocument(resolver,temp,name));
             temp=result;
-            if(!name.equals(nameOf(result)))throw new IOException("Name collision");
+            String id=DocumentsContract.getDocumentId(result);
+            if((!AUTHORITY.equals(result.getAuthority())||!id.endsWith("/"+name))&&!name.equals(nameOf(result)))
+                throw new IOException("Name collision");
             committed=true;
             if(!DocumentsContract.deleteDocument(resolver,item.uri))throw new IOException();
         }finally{
