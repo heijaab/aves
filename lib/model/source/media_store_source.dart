@@ -15,6 +15,7 @@ import 'package:aves/services/common/services.dart';
 import 'package:aves/theme/durations.dart';
 import 'package:aves/utils/android_file_utils.dart';
 import 'package:aves/utils/debouncer.dart';
+import 'package:aves/widgets/manual_folders.dart';
 import 'package:aves_model/aves_model.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
@@ -46,6 +47,7 @@ class MediaStoreSource extends CollectionSource {
     await reportService.log('$runtimeType init target scope=$scope');
     _essentialLoader ??= _loadEssentials();
     await _essentialLoader;
+    await ManualFolders.loadLocks();
     addDirectories(albums: settings.pinnedFilters.whereType<StoredAlbumFilter>().map((v) => v.album).toSet());
     await updateGeneration();
     unawaited(

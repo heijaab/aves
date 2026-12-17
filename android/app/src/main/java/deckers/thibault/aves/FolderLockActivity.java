@@ -170,7 +170,7 @@ public final class FolderLockActivity extends Activity {
         String id=DocumentsContract.getTreeDocumentId(tree);
         label=id.substring(id.indexOf(':')+1);
         if(label.isEmpty()){message("Select an individual folder.");return;}
-        if(prefs.contains("marker:"+tree)){message("Quick unlock this album before encrypting it.");return;}
+        if(prefs.contains("galleryLock:"+tree)){message("Quick unlock this album before encrypting it.");return;}
         inspectEncryption(id);
     }
     private void inspectEncryption(String id){

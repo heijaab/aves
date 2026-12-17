@@ -22,9 +22,8 @@ import javax.crypto.spec.GCMParameterSpec;
 
 import io.flutter.plugin.common.MethodChannel;
 
-// All prompts belong to the current gallery activity. Only an initial SAF grant opens the system picker.
+// All prompts belong to the current gallery activity.
 public final class QuickLockController {
-    public static final int REQUEST=47282;
     private static final String AUTHORITY="com.android.externalstorage.documents";
     private final Activity host;
     private final SharedPreferences prefs;
@@ -34,8 +33,6 @@ public final class QuickLockController {
     private String label;
     private Uri tree;
     private boolean busy;
-    public java.util.function.Consumer<Uri> onUnlocked;
-    private boolean waiting;
     private AlertDialog pinDialog;
 
     public QuickLockController(Activity host){
@@ -45,9 +42,7 @@ public final class QuickLockController {
     public boolean pending(){return reply!=null;}
     private boolean isFinishing(){return !pending()||host.isFinishing();}
     private boolean isDestroyed(){return host.isDestroyed();}
-    private ContentResolver getContentResolver(){return host.getContentResolver();}
     private int dp(int n){return Math.round(n*host.getResources().getDisplayMetrics().density);}
-    private InputStream input(Uri uri)throws IOException{return Objects.requireNonNull(getContentResolver().openInputStream(uri));}
     private void finish(){
         MethodChannel.Result out=reply;
         reply=null;
@@ -67,7 +62,7 @@ public final class QuickLockController {
         reply=result;
         settings=true;
         if(Build.VERSION.SDK_INT<26){message("Android 8 or later is required.");return;}
-        markerPin(false,"Folder PIN & fingerprint",!prefs.contains("pinProof"));
+        showPin(false,"Folder PIN & fingerprint",!prefs.contains("pinProof"));
     }
     public void begin(String path,MethodChannel.Result result){
         reply=result;
@@ -82,136 +77,58 @@ public final class QuickLockController {
             if(label.isEmpty()||!new File(path).getCanonicalPath().equals(path)){
                 message("Choose a local subfolder.");return;
             }
-            if(Build.VERSION.SDK_INT>=30&&id.equalsIgnoreCase("primary:Download")){
-                message("Android restricts the main Download folder. Select a subfolder.");return;
-            }
             tree=DocumentsContract.buildTreeDocumentUri(AUTHORITY,id);
-            for(UriPermission grant:getContentResolver().getPersistedUriPermissions()){
-                if(tree.equals(grant.getUri())&&grant.isReadPermission()&&grant.isWritePermission()){
-                    authenticate();return;
-                }
-            }
-            Intent picker=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                .putExtra(DocumentsContract.EXTRA_INITIAL_URI,DocumentsContract.buildDocumentUri(AUTHORITY,id))
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-            waiting=true;
-            host.startActivityForResult(picker,REQUEST);
-        }catch(Exception e){message("Cannot access this folder. Check folder permissions.");}
-    }
-    public void grant(int code,Intent data){
-        if(!waiting||!pending())return;
-        waiting=false;
-        if(code!=Activity.RESULT_OK||data==null){finish();return;}
-        if(!tree.equals(data.getData())||(data.getFlags()&3)!=3){message("Grant access to the selected album only.");return;}
-        try{
-            getContentResolver().takePersistableUriPermission(tree,3);
             authenticate();
-        }catch(Exception e){message("Could not use this folder.");}
+        }catch(Exception e){message("Cannot use this album.");}
     }
     private void authenticate(){
-        boolean hidden=prefs.contains("marker:"+tree);
+        boolean hidden=prefs.contains("galleryLock:"+tree);
         if(!hidden&&prefs.contains("tree:"+tree)){message("Use Folder encryption to decrypt this album.");return;}
-        markerAuth(!hidden);
+        authenticateFolder(!hidden);
     }
     private boolean strongAuth(){
         if(Build.VERSION.SDK_INT<30)return false;
         android.hardware.biometrics.BiometricManager m=host.getSystemService(android.hardware.biometrics.BiometricManager.class);
         return m!=null&&m.canAuthenticate(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)==0;
     }
-    private boolean markerExists(Uri marker)throws Exception{
-        try(android.database.Cursor c=getContentResolver().query(marker,new String[]{Document.COLUMN_DOCUMENT_ID},null,null,null)){
-            return c!=null&&c.moveToFirst();
-        }catch(IllegalArgumentException absent){return false;}
-    }
-    private boolean owned(Uri marker,String tag)throws Exception{
-        if(tag==null||tag.isEmpty())return false;
-        byte[] bytes=tag.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try(InputStream in=input(marker)){
-            for(byte value:bytes)if(in.read()!=(value&255))return false;
-            return in.read()==-1;
-        }
-    }
-    private void rescanFolder(String id){
-        String[] parts=id.split(":",2);
-        File base="primary".equals(parts[0])?Environment.getExternalStorageDirectory():new File("/storage",parts[0]);
-        String path=new File(base,parts[1]).getAbsolutePath();
-        try{
-            android.media.MediaScannerConnection.scanFile(host.getApplicationContext(),new String[]{path},null,null);
-        }catch(RuntimeException ignored){}
-    }
-    private String updateMarker(boolean hide)throws Exception{
-        String id=DocumentsContract.getTreeDocumentId(tree);
-        String key="marker:"+tree;
-        String album="tree:"+tree;
-        Uri parent=DocumentsContract.buildDocumentUriUsingTree(tree,id);
-        Uri marker=DocumentsContract.buildDocumentUriUsingTree(tree,id+"/.nomedia");
-        ContentResolver resolver=getContentResolver();
-        if(hide){
-            if(markerExists(marker))return "This folder already has a .nomedia file. H Gallery left it unchanged.";
-            String tag="H Gallery "+UUID.randomUUID();
-            Uri created=Objects.requireNonNull(DocumentsContract.createDocument(resolver,parent,"application/x-hgallery-nomedia",".nomedia"));
+    // Only write H Gallery preferences. MediaStore and the shared folder stay unchanged.
+    private void setGalleryLock(boolean hide){
+        if(busy||!pending())return;
+        if(!running.compareAndSet(false,true)){message("Another folder operation is in progress.");return;}
+        busy=true;
+        new Thread(()->{
             boolean saved=false;
             try{
-                if(!marker.equals(created))throw new IOException("Marker name unavailable");
-                try(OutputStream out=Objects.requireNonNull(resolver.openOutputStream(created,"wt"))){
-                    out.write(tag.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                String album="tree:"+tree, flag="galleryLock:"+tree;
+                if(hide&&!prefs.contains(album)){
+                    saved=prefs.edit().putBoolean(flag,true).putString(album,"Gallery only • "+label).commit();
+                }else if(!hide&&prefs.contains(flag)){
+                    saved=prefs.edit().remove(flag).remove(album).commit();
                 }
-                if(!owned(created,tag))throw new IOException();
-                saved=prefs.edit().putString(key,tag).putString(album,".nomedia • "+label).commit();
-                if(!saved)throw new IOException();
             }finally{
-                if(!saved)try{DocumentsContract.deleteDocument(resolver,created);}catch(Exception ignored){}
-            }
-            rescanFolder(id);
-            return "Hidden • "+label+"\nFiles stayed in place. Other galleries may take time to refresh.";
-        }
-        boolean foreign=false;
-        if(markerExists(marker)){
-            if(owned(marker,prefs.getString(key,null))){
-                if(!DocumentsContract.deleteDocument(resolver,marker))throw new IOException();
-            }else foreign=true;
-        }
-        if(foreign)return "The .nomedia file was changed by another app. Check the folder in your file manager.";
-        String[] parts=id.split(":",2);
-        File base="primary".equals(parts[0])?Environment.getExternalStorageDirectory():new File("/storage",parts[0]);
-        String path=new File(base,parts[1]).getAbsolutePath();
-        if(!prefs.edit().remove(key).remove(album).putString("recentAlbum:"+path,tree.toString()).commit())throw new IOException();
-
-        rescanFolder(id);
-        return "Unhidden • "+label+"\nAndroid may take time to refresh the gallery.";
-    }
-    private void changeMarker(boolean hide){
-        if(!running.compareAndSet(false,true)){message("Another operation is in progress.");return;}
-        busy=true;
-
-        new Thread(()->{
-            String result;
-            try{result=updateMarker(hide);}
-            catch(Exception e){result="Could not update .nomedia. Check folder access and the marker in your file manager. Media files were not moved.";}
-            finally{running.set(false);}
-            final String summary=result;
-            host.runOnUiThread(()->{
-                busy=false;
-                if(isFinishing()||isDestroyed())return;
-                if(summary.startsWith("Hidden • ")||summary.startsWith("Unhidden • ")){
-                    if(!hide&&onUnlocked!=null)onUnlocked.accept(tree);
-                    Toast.makeText(host,hide?"Quick locked":"Quick unlocked",Toast.LENGTH_SHORT).show();
+                running.set(false);
+                final boolean changed=saved;
+                host.runOnUiThread(()->{
+                    busy=false;
+                    if(isDestroyed()||isFinishing())return;
+                    if(!changed){message("Could not update this album. Pull down to refresh.");return;}
+                    Toast.makeText(host,hide?"Locked in H Gallery":"Unlocked",Toast.LENGTH_SHORT).show();
                     finish();
-                }else message(summary);
-            });
+                });
+            }
         }).start();
     }
     private boolean pinVisible;
-    private void markerAuth(boolean hide){
+    private void authenticateFolder(boolean hide){
         boolean setup=!prefs.contains("pinProof");
-        if(setup&&!hide){message("Gallery PIN unavailable. Check the .nomedia file in a file manager.");return;}
+        if(setup&&!hide){message("Set the gallery PIN in Settings → Privacy.");return;}
         String title=hide?"Quick lock":"Quick unlock";
         if(setup){
-            markerPin(hide,"Set gallery PIN",true);
+            showPin(hide,"Set gallery PIN",true);
             return;
         }
-        if(!strongAuth()||!prefs.getBoolean("markerBio",prefs.getBoolean("preferBio",true))){
-            markerPin(hide,title,false);
+        if(!strongAuth()||!prefs.getBoolean("galleryBio",prefs.getBoolean("preferBio",true))){
+            showPin(hide,title,false);
             return;
         }
         host.getWindow().getDecorView().post(()->{
@@ -219,27 +136,27 @@ public final class QuickLockController {
             try{
                 BiometricPrompt prompt=new BiometricPrompt.Builder(host)
                     .setTitle(title).setSubtitle(label)
-                    .setDescription(hide?"Hide with .nomedia • no encryption":"Show in galleries again")
+                    .setDescription(hide?"Lock in H Gallery only • other apps still have access":"Show in H Gallery again")
                     .setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                    .setNegativeButton("Use PIN",host.getMainExecutor(),(d,w)->markerPin(hide,title,false)).build();
+                    .setNegativeButton("Use PIN",host.getMainExecutor(),(d,w)->showPin(hide,title,false)).build();
                 prompt.authenticate(cancel,host.getMainExecutor(),new BiometricPrompt.AuthenticationCallback(){
                     @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result){
-                        if(!isFinishing()&&!isDestroyed()&&!busy&&!pinVisible)changeMarker(hide);
+                        if(!isFinishing()&&!isDestroyed()&&!busy&&!pinVisible)setGalleryLock(hide);
                     }
                     @Override public void onAuthenticationFailed(){
                         if(isFinishing()||isDestroyed()||pinVisible||busy)return;
-                        markerPin(hide,title,false);
+                        showPin(hide,title,false);
                     }
                     @Override public void onAuthenticationError(int code,CharSequence msg){
                         if(isFinishing()||isDestroyed()||pinVisible||busy)return;
                         if(code==BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED||code==BiometricPrompt.BIOMETRIC_ERROR_CANCELED)finish();
-                        else markerPin(hide,title,false);
+                        else showPin(hide,title,false);
                     }
                 });
-            }catch(RuntimeException unavailable){markerPin(hide,title,false);}
+            }catch(RuntimeException unavailable){showPin(hide,title,false);}
         });
     }
-    private void markerPin(boolean hide,String title,boolean setup){
+    private void showPin(boolean hide,String title,boolean setup){
         if(isFinishing()||isDestroyed()||busy||pinVisible)return;
         pinVisible=true;
         if(!settings)cancel.cancel();
@@ -262,17 +179,17 @@ public final class QuickLockController {
         boolean supported=strongAuth();
         if(settings&&supported){
             bio.setText("Use fingerprint to lock and unlock");
-            bio.setChecked(prefs.getBoolean("markerBio",prefs.getBoolean("preferBio",true)));
+            bio.setChecked(prefs.getBoolean("galleryBio",prefs.getBoolean("preferBio",true)));
             content.addView(bio);
         }
         String info=setup?"Set a PIN of 4–64 digits. Use at least 8 for encryption. Keep it safe.":"Enter your existing PIN to save fingerprint preferences.";
         if(setup&&!settings){
-            info=label+"\nSet your PIN once to quick lock this folder with .nomedia. Files stay unencrypted."+
+            info=label+"\nSet a PIN to lock in H Gallery only. Other apps can still read these files."+
                 (supported?"\nNext time, use fingerprint or PIN. Manage fingerprint in Settings → Privacy.":"");
         }
         if(settings&&!supported)info+="\nStrong biometrics unavailable. Enroll a fingerprint in Android settings.";
         AlertDialog dialog=builder.setTitle(title).setMessage((settings||setup)?info:label+(hide?
-            "\nHides media with .nomedia. File managers can still read it.":"\nShow in galleries again."))
+            "\nLock in H Gallery only. Other apps can still read it.":"\nShow in H Gallery again."))
             .setView(content).setNegativeButton("Cancel",(d,w)->finish()).setPositiveButton(settings?"Save":setup?"Set PIN and lock":title,null)
             .setOnCancelListener(d->finish()).create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -294,11 +211,11 @@ public final class QuickLockController {
                 pin.setText("");again.setText("");dialog.dismiss();
                 if(settings){
                     boolean enabled=supported&&bio.isChecked();
-                    prefs.edit().putBoolean("markerBio",enabled).putBoolean("preferBio",enabled).apply();
+                    prefs.edit().putBoolean("galleryBio",enabled).putBoolean("preferBio",enabled).apply();
                     message(enabled?"Fingerprint enabled • PIN fallback ready":"Gallery PIN enabled");
                 }else{
-                    if(setup)prefs.edit().putBoolean("markerBio",supported).putBoolean("preferBio",supported).apply();
-                    changeMarker(hide);
+                    if(setup)prefs.edit().putBoolean("galleryBio",supported).putBoolean("preferBio",supported).apply();
+                    setGalleryLock(hide);
                 }
             }catch(Exception e){pin.setError("PIN check unavailable");}
             finally{Arrays.fill(code,'\0');}

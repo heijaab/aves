@@ -195,7 +195,6 @@ open class MainActivity : FlutterFragmentActivity() {
                     } else {
                         val controller = QuickLockController(this)
                         quickLock = controller
-                        controller.onUnlocked = java.util.function.Consumer { uri -> recovery.start(uri, false, true) {} }
                         controller.begin(path, result)
                     }
                 }
@@ -439,10 +438,6 @@ open class MainActivity : FlutterFragmentActivity() {
             } else {
                 reply?.success(null)
             }
-            return
-        }
-        if (requestCode == QuickLockController.REQUEST) {
-            quickLock?.grant(resultCode, data)
             return
         }
         if (requestCode == 47281) {

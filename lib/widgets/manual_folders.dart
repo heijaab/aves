@@ -7,6 +7,20 @@ class const ManualFolders({super.key, final bool compact = false}) extends State
   static Set<String> _incomplete = {};
   static bool needsCheck(String path) => _incomplete.contains(path);
 
+  static Future<void> loadLocks() async {
+    try {
+      final primary = await _channel.invokeMethod<String>('root');
+      if (primary == null) return;
+      final folders = await _channel.invokeMapMethod<String,String>('list');
+      if (folders == null) return;
+      final paths = folders.entries.where((item) => item.value.startsWith('Gallery only • '))
+          .map((item) => _path(item.key, primary)).nonNulls.toSet();
+      if (!foundation.setEquals(hidden.value, paths)) hidden.value = paths;
+    } on MissingPluginException {
+      return;
+    }
+  }
+
   static final hidden = ValueNotifier<Set<String>>({});
   static bool hides(String? dir) => dir != null && hidden.value.any((root) => dir == root || dir.startsWith('$root/'));
 
@@ -49,6 +63,7 @@ class const ManualFolders({super.key, final bool compact = false}) extends State
       return;
     }
     await _channel.invokeMethod<void>('album', path);
+    await loadLocks();
     _changes.value++;
   }
 
@@ -107,11 +122,11 @@ class _ManualFoldersState extends State<ManualFolders> with WidgetsBindingObserv
             .toSet();
         ManualFolders._encryption = {
           for (final item in folders.entries)
-            if (!item.value.startsWith('.nomedia • ') && ManualFolders._path(item.key, primary) != null)
+            if (!item.value.startsWith('Gallery only • ') && ManualFolders._path(item.key, primary) != null)
               ManualFolders._path(item.key, primary)!: item.key,
         };
         final marked = folders.entries
-            .where((item) => item.value.startsWith('.nomedia • '))
+            .where((item) => item.value.startsWith('Gallery only • '))
             .map((item) => ManualFolders._path(item.key, primary))
             .nonNulls
             .toSet();
@@ -143,7 +158,7 @@ class _ManualFoldersState extends State<ManualFolders> with WidgetsBindingObserv
           subtitle: const Text('Encrypt or decrypt files with AES'),
           onTap: _open,
         ),
-        for (final folder in _folders.entries.where((item) => !item.value.startsWith('.nomedia • ')))
+        for (final folder in _folders.entries.where((item) => !item.value.startsWith('Gallery only • ')))
           ListTile(
             leading: const Icon(Icons.enhanced_encryption_outlined),
             title: Text(folder.value),
@@ -161,12 +176,12 @@ class _ManualFoldersState extends State<ManualFolders> with WidgetsBindingObserv
         const ListTile(
           leading: Icon(Icons.lock_outline),
           title: Text('Quick lock'),
-          subtitle: Text('Long-press an album and tap Lock. Tap a locked album to unhide it. Files stay unencrypted.'),
+          subtitle: Text('H Gallery only. Other apps can still view files. Tap a locked album to unlock.'),
         ),
-        for (final folder in _folders.entries.where((item) => item.value.startsWith('.nomedia • ')))
+        for (final folder in _folders.entries.where((item) => item.value.startsWith('Gallery only • ')))
           ListTile(
             leading: const Icon(Icons.lock_open),
-            title: Text(folder.value.substring('.nomedia • '.length)),
+            title: Text(folder.value.substring('Gallery only • '.length)),
             onTap: () async {
               final primary = await ManualFolders._channel.invokeMethod<String>('root');
               final path = primary == null ? null : ManualFolders._path(folder.key, primary);
