@@ -7,6 +7,7 @@ import 'package:aves/services/common/services.dart';
 import 'package:aves/theme/colors.dart';
 import 'package:aves/theme/icons.dart';
 import 'package:aves/widgets/collection/entry_set_action_delegate.dart';
+import 'package:aves/widgets/manual_folders.dart';
 import 'package:aves/widgets/common/action_mixins/permission_aware.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
 import 'package:aves/widgets/dialogs/aves_confirmation_dialog.dart';
@@ -42,6 +43,8 @@ class PrivacySection extends SettingsSection {
       SettingsTilePermissions(),
       SettingsTileFolderSecurity(),
       SettingsTileFolderEncryption(),
+      SettingsTileFindAlbum(),
+      SettingsTileQuickLock(),
       SettingsTileVisibleFolders(),
       SettingsTilePrivacyHiddenItems(),
       if (!settings.useTvLayout) SettingsTilePrivacyStorageAccess(),
@@ -334,12 +337,32 @@ class SettingsTileFolderEncryption extends SettingsTile {
   String title(BuildContext context) => 'Folder encryption';
 
   @override
+  Widget build(BuildContext context) => const ManualFolders();
+}
+
+class SettingsTileFindAlbum extends SettingsTile {
+  @override
+  List<String> get settingKeys => ['hGalleryFindAlbum'];
+
+  @override
+  String title(BuildContext context) => 'Find missing album';
+
+  @override
   Widget build(BuildContext context) => ListTile(
-    leading: const Icon(Icons.enhanced_encryption_outlined),
+    leading: const Icon(Icons.folder_open),
     title: Text(title(context)),
-    subtitle: const Text('Choose a folder to encrypt or decrypt its files with AES. Quick Lock stays separate.'),
-    onTap: () async {
-      await const MethodChannel('hgallery/folders').invokeMethod<void>('open');
-    },
+    subtitle: const Text('Choose an unlocked folder to view and rescan its photos and videos'),
+    onTap: ManualFolders.findAlbum,
   );
+}
+
+class SettingsTileQuickLock extends SettingsTile {
+  @override
+  List<String> get settingKeys => ['hGalleryQuickLock'];
+
+  @override
+  String title(BuildContext context) => 'Quick lock';
+
+  @override
+  Widget build(BuildContext context) => const ManualFolders(quickLock: true);
 }

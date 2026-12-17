@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart' as foundation;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-class const ManualFolders({super.key, final bool compact = false}) extends StatefulWidget {
+class const ManualFolders({super.key, final bool compact = false, final bool quickLock = false}) extends StatefulWidget {
   static Set<String> _incomplete = {};
   static bool needsCheck(String path) => _incomplete.contains(path);
 
@@ -56,6 +56,11 @@ class const ManualFolders({super.key, final bool compact = false}) extends State
     } finally {
       _checking = false;
     }
+  }
+
+  static Future<void> findAlbum() async {
+    await _channel.invokeMethod<void>('findAlbum');
+    _changes.value++;
   }
 
   static final _changes = ValueNotifier<int>(0);
@@ -155,42 +160,39 @@ class _ManualFoldersState extends State<ManualFolders> with WidgetsBindingObserv
     return Column(
       mainAxisSize: .min,
       children: [
-        ListTile(
-          leading: const Icon(Icons.security),
-          title: const Text('Folder encryption'),
-          subtitle: const Text('Encrypt or decrypt files with AES'),
-          onTap: _open,
-        ),
-        for (final folder in _folders.entries.where((item) => !item.value.startsWith('Gallery only • ')))
+        if (!widget.quickLock) ...[
           ListTile(
-            leading: const Icon(Icons.enhanced_encryption_outlined),
-            title: Text(folder.value),
-            onTap: () => _open(folder.key),
+            leading: const Icon(Icons.security),
+            title: const Text('Folder encryption'),
+            subtitle: const Text('Encrypt or decrypt files with AES'),
+            onTap: _open,
           ),
-        ListTile(
-          leading: const Icon(Icons.folder_open),
-          title: const Text('Find missing album'),
-          subtitle: const Text('Choose an unlocked folder to view and rescan its photos and videos'),
-          onTap: () async {
-            await ManualFolders._channel.invokeMethod<void>('findAlbum');
-            ManualFolders._changes.value++;
-          },
-        ),
-        const ListTile(
-          leading: Icon(Icons.lock_outline),
-          title: Text('Quick lock'),
-          subtitle: Text('H Gallery only. Other apps can still view files. Tap a locked album to unlock.'),
-        ),
-        for (final folder in _folders.entries.where((item) => item.value.startsWith('Gallery only • ')))
+          for (final folder in _folders.entries.where((item) => !item.value.startsWith('Gallery only • ')))
+            ListTile(
+              leading: const Icon(Icons.enhanced_encryption_outlined),
+              title: Text(folder.value),
+              onTap: () => _open(folder.key),
+            ),
+        ] else ...[
           ListTile(
-            leading: const Icon(Icons.lock_open),
-            title: Text(folder.value.substring('Gallery only • '.length)),
+            leading: const Icon(Icons.lock_outline),
+            title: const Text('Quick lock'),
+            subtitle: const Text('Long-press an album to lock it in H Gallery only. Other apps can still view the files.'),
             onTap: () async {
-              final primary = await ManualFolders._channel.invokeMethod<String>('root');
-              final path = primary == null ? null : ManualFolders._path(folder.key, primary);
-              if (path != null) await ManualFolders.openAlbum(path);
+              await ManualFolders._channel.invokeMethod<void>('security');
             },
           ),
+          for (final folder in _folders.entries.where((item) => item.value.startsWith('Gallery only • ')))
+            ListTile(
+              leading: const Icon(Icons.lock_open),
+              title: Text(folder.value.substring('Gallery only • '.length)),
+              onTap: () async {
+                final primary = await ManualFolders._channel.invokeMethod<String>('root');
+                final path = primary == null ? null : ManualFolders._path(folder.key, primary);
+                if (path != null) await ManualFolders.openAlbum(path);
+              },
+            ),
+        ],
       ],
     );
   }
