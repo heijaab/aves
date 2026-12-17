@@ -19,6 +19,7 @@ import 'package:aves/widgets/settings/privacy/hidden_items_page.dart';
 import 'package:aves/widgets/settings/privacy/permissions/permissions_tile.dart';
 import 'package:aves/widgets/settings/settings_definition.dart';
 import 'package:aves_model/aves_model.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -39,6 +40,7 @@ class PrivacySection extends SettingsSection {
   Future<List<SettingsTile>> tiles(BuildContext context) async {
     return [
       SettingsTilePermissions(),
+      SettingsTileFolderSecurity(),
       SettingsTileVisibleFolders(),
       SettingsTilePrivacyHiddenItems(),
       if (!settings.useTvLayout) SettingsTilePrivacyStorageAccess(),
@@ -303,4 +305,22 @@ class _FolderPageState extends State<_FolderPage> with PermissionAwareMixin {
       ),
     );
   }
+}
+
+class SettingsTileFolderSecurity extends SettingsTile {
+  @override
+  List<String> get settingKeys => ['hGalleryFolderSecurity'];
+
+  @override
+  String title(BuildContext context) => 'Folder PIN & fingerprint';
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: const Icon(Icons.fingerprint),
+    title: Text(title(context)),
+    subtitle: const Text('Set your gallery PIN and enable fingerprint for locking and unlocking'),
+    onTap: () async {
+      await const MethodChannel('hgallery/folders').invokeMethod<void>('security');
+    },
+  );
 }

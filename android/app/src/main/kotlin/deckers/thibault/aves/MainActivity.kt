@@ -155,6 +155,13 @@ open class MainActivity : FlutterFragmentActivity() {
                 "list" -> result.success(getSharedPreferences("manual_folders", 0).all
                     .filterKeys { it.startsWith("tree:") }.mapKeys { it.key.removePrefix("tree:") })
                 "root" -> result.success(android.os.Environment.getExternalStorageDirectory().absolutePath)
+                "security" -> {
+                    if (quickLock?.pending() == true) {
+                        result.success(null)
+                    } else {
+                        quickLock = QuickLockController(this).also { it.configure(result) }
+                    }
+                }
                 "album" -> {
                     val path = call.arguments as String
                     if (quickLock?.pending() == true) {

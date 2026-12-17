@@ -61,8 +61,19 @@ public final class QuickLockController {
         if(!isDestroyed()&&!isFinishing())Toast.makeText(host,text,Toast.LENGTH_LONG).show();
         finish();
     }
+    private boolean settings;
+    public void configure(MethodChannel.Result result){
+        reply=result;
+        settings=true;
+        if(Build.VERSION.SDK_INT<26){message("Android 8 or later is required.");return;}
+        markerPin(false,"Folder PIN & fingerprint",!prefs.contains("pinProof"));
+    }
     public void begin(String path,MethodChannel.Result result){
         reply=result;
+        if(!prefs.contains("pinProof")){
+            message("Set your PIN first in Settings → Privacy → Folder PIN & fingerprint.");
+            return;
+        }
         try{
             if(Build.VERSION.SDK_INT<26){message("Android 8 or later is required.");return;}
             String primary=Environment.getExternalStorageDirectory().getAbsolutePath()+"/";
@@ -208,6 +219,10 @@ public final class QuickLockController {
                     @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result){
                         if(!isFinishing()&&!isDestroyed()&&!busy&&!pinVisible)changeMarker(hide);
                     }
+                    @Override public void onAuthenticationFailed(){
+                        if(isFinishing()||isDestroyed()||pinVisible||busy)return;
+                        markerPin(hide,title,false);
+                    }
                     @Override public void onAuthenticationError(int code,CharSequence msg){
                         if(isFinishing()||isDestroyed()||pinVisible||busy)return;
                         if(code==BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED||code==BiometricPrompt.BIOMETRIC_ERROR_CANCELED)finish();
@@ -220,6 +235,7 @@ public final class QuickLockController {
     private void markerPin(boolean hide,String title,boolean setup){
         if(isFinishing()||isDestroyed()||busy||pinVisible)return;
         pinVisible=true;
+        if(!settings)cancel.cancel();
         AlertDialog.Builder builder=new AlertDialog.Builder(host,android.R.style.Theme_Material_Light_Dialog_Alert);
         Context context=builder.getContext();
         LinearLayout content=new LinearLayout(context);
@@ -237,14 +253,16 @@ public final class QuickLockController {
         if(setup){again.setHint("Repeat PIN");content.addView(again);}
         CheckBox bio=new CheckBox(context);
         boolean supported=strongAuth();
-        if(supported){
-            bio.setText("Use fingerprint next time");
+        if(settings&&supported){
+            bio.setText("Use fingerprint to lock and unlock");
             bio.setChecked(prefs.getBoolean("markerBio",prefs.getBoolean("preferBio",true)));
             content.addView(bio);
         }
-        AlertDialog dialog=builder.setTitle(title).setMessage(label+(hide?
+        String info=setup?"Set a PIN of 4–64 digits. Use at least 8 for encryption. Keep it safe.":"Enter your existing PIN to save fingerprint preferences.";
+        if(settings&&!supported)info+="\nStrong biometrics unavailable. Enroll a fingerprint in Android settings.";
+        AlertDialog dialog=builder.setTitle(title).setMessage(settings?info:label+(hide?
             "\nHides media with .nomedia. File managers can still read it.":"\nShow in galleries again."))
-            .setView(content).setNegativeButton("Cancel",(d,w)->finish()).setPositiveButton(title,null)
+            .setView(content).setNegativeButton("Cancel",(d,w)->finish()).setPositiveButton(settings?"Save":title,null)
             .setOnCancelListener(d->finish()).create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
@@ -261,9 +279,13 @@ public final class QuickLockController {
             char[] code=value.toCharArray();
             try{
                 if(!FolderLockActivity.validPin(prefs,code)){pin.setText("");pin.setError("Incorrect PIN");return;}
-                if(supported)prefs.edit().putBoolean("markerBio",bio.isChecked()).apply();
+
                 pin.setText("");again.setText("");dialog.dismiss();
-                changeMarker(hide);
+                if(settings){
+                    boolean enabled=supported&&bio.isChecked();
+                    prefs.edit().putBoolean("markerBio",enabled).putBoolean("preferBio",enabled).apply();
+                    message(enabled?"Fingerprint enabled • PIN fallback ready":"Gallery PIN enabled");
+                }else changeMarker(hide);
             }catch(Exception e){pin.setError("PIN check unavailable");}
             finally{Arrays.fill(code,'\0');}
         });

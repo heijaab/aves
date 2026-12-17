@@ -221,33 +221,28 @@ public final class FolderLockActivity extends Activity {
         boolean unlock=!sealed.isEmpty();
         if(unlock)prefs.edit().putString("tree:"+tree,plain.isEmpty()?label:"Mixed • "+label).apply();
         else prefs.edit().remove("tree:"+tree).apply();
+        if(!unlock&&!prefs.contains("pinProof")){
+            message("Set a gallery PIN in Settings → Privacy → Folder PIN & fingerprint first.");return;
+        }
         String shared=prefs.getString("lockCredential",null);
-        boolean fingerprint=strongAuth()&&(unlock?prefs.contains("bio:"+token()):
+        boolean fingerprint=strongAuth()&&prefs.getBoolean("preferBio",false)&&(unlock?prefs.contains("bio:"+token()):
             shared!=null&&prefs.contains("pinProof")&&prefs.getBoolean("preferBio",false)&&prefs.contains("bio:"+shared));
         page(unlock?"Unlock folder":"Lock folder",label+"  •  "+(unlock?sealed.size():plain.size())+" files\n\n"+
             (unlock?"Files will stay readable until you lock them again.":
              "One gallery PIN for new folders. Use 8+ digits for stronger protection. Includes subfolders. Encryption replaces originals. Keep a backup and remember your PIN. There is no reset. Files added later stay readable."));
         if(fingerprint)button(unlock?"Unlock with fingerprint":"Lock with fingerprint",this::biometric);
-        boolean setup=!unlock&&!prefs.contains("pinProof");
-        EditText pin=field(unlock?"Folder PIN":setup?"Set gallery PIN • 4–64 digits":"Confirm gallery PIN");
-        EditText confirm=setup?field("Repeat gallery PIN"):null;
-        CheckBox bio=new CheckBox(this);
-        if(!unlock&&strongAuth()){
-            bio.setText("Enable fingerprint for locking and unlocking");bio.setTextColor(ink);
-            bio.setChecked(prefs.getBoolean("preferBio",setup));add(bio);
-        }
-        Button submit=button(unlock?"Unlock with PIN":setup?"Set PIN and lock":"Lock with PIN",()->{
+        EditText pin=field(unlock?"Folder PIN":"Confirm gallery PIN");
+        Button submit=button(unlock?"Unlock with PIN":"Lock with PIN",()->{
             String code=pin.getText().toString();
-            if(!code.matches("[0-9]{4,64}")||(setup&&!code.equals(confirm.getText().toString()))){
+            if(!code.matches("[0-9]{4,64}")){
                 pin.setError(unlock?"Enter the folder PIN":"Use 4–64 digits. Longer PINs are safer.");pin.requestFocus();return;
             }
-            boolean useBio=bio.isChecked();
-            if(!unlock)prefs.edit().putBoolean("preferBio",useBio).apply();
-            pin.setText("");if(confirm!=null)confirm.setText("");
+            boolean useBio=!unlock&&strongAuth()&&prefs.getBoolean("preferBio",false);
+            pin.setText("");
             getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(pin.getWindowToken(),0);
             run(code.toCharArray(),null,useBio);
         });
-        EditText last=setup?confirm:pin;
+        EditText last=pin;
         last.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         last.setOnEditorActionListener((v,id,event)->{
             if(id!=android.view.inputmethod.EditorInfo.IME_ACTION_DONE)return false;
