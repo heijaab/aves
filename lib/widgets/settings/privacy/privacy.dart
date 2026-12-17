@@ -41,6 +41,7 @@ class PrivacySection extends SettingsSection {
     return [
       SettingsTilePermissions(),
       SettingsTileFolderSecurity(),
+      SettingsTileFolderEncryption(),
       SettingsTileVisibleFolders(),
       SettingsTilePrivacyHiddenItems(),
       if (!settings.useTvLayout) SettingsTilePrivacyStorageAccess(),
@@ -321,6 +322,24 @@ class SettingsTileFolderSecurity extends SettingsTile {
     subtitle: const Text('Set your gallery PIN and enable fingerprint for locking and unlocking'),
     onTap: () async {
       await const MethodChannel('hgallery/folders').invokeMethod<void>('security');
+    },
+  );
+}
+
+class SettingsTileFolderEncryption extends SettingsTile {
+  @override
+  List<String> get settingKeys => ['hGalleryFolderEncryption'];
+
+  @override
+  String title(BuildContext context) => 'Folder encryption';
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: const Icon(Icons.enhanced_encryption_outlined),
+    title: Text(title(context)),
+    subtitle: const Text('Choose a folder to encrypt or decrypt its files with AES. Quick Lock stays separate.'),
+    onTap: () async {
+      await const MethodChannel('hgallery/folders').invokeMethod<void>('open');
     },
   );
 }
