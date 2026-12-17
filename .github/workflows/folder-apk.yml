@@ -15,7 +15,6 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: |
-          bash scripts/hg-models.sh
           javac -encoding UTF-8 -d "$RUNNER_TEMP" android/app/src/main/java/deckers/thibault/aves/FolderCipher.java scripts/FolderCipherCheck.java
           java -cp "$RUNNER_TEMP" deckers.thibault.aves.FolderCipherCheck
           cp flavors/pubspec_libre.lock pubspec.lock
@@ -32,10 +31,8 @@ jobs:
           cp build/app/outputs/flutter-apk/*libre*release*.apk H-Gallery-v17-arm64.apk
           "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs H-Gallery-v17-arm64.apk
           unzip -Z1 H-Gallery-v17-arm64.apk > "$RUNNER_TEMP/contents"
-          for asset in face.onnx vision.onnx text.onnx tokenizer.json mask.onnx detail.onnx; do
-            grep -Fx "assets/hg/$asset" "$RUNNER_TEMP/contents"
-          done
-          grep -Ei 'assets/.*(ocr|face|label|tflite|recognition)' "$RUNNER_TEMP/contents" | head -60 || true
+          if grep -Ei '^assets/hg/|[.]onnx$|onnxruntime|mlkit-google-ocr|mlkit_label|blazeface|[.]tflite$' "$RUNNER_TEMP/contents"; then exit 1; fi
+          echo "AI package exclusion check passed"
           "$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)" dump permissions H-Gallery-v17-arm64.apk > "$RUNNER_TEMP/permissions"
           if grep -q android.permission.INTERNET "$RUNNER_TEMP/permissions"; then exit 1; fi
           echo "APK offline permission check passed"
@@ -44,14 +41,3 @@ jobs:
           name: H-Gallery-v17-arm64
           path: H-Gallery-v17-arm64.apk
           if-no-files-found: error
-  inference:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - run: |
-          bash scripts/hg-models.sh
-          python -m pip install -q onnxruntime==1.20.0 numpy==1.26.4
-          python scripts/model_check.py
