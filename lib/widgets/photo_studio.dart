@@ -41,10 +41,12 @@ class _PhotoStudioState extends State<PhotoStudio> {
       final uri = await const MethodChannel('hgallery/background').invokeMethod<String>('pick');
       if(uri==null || !mounted)return;
       final bytes=await _channel.invokeMethod<Uint8List>('preview',uri);
-      if(mounted && bytes!=null)setState((){
+      if(mounted && bytes!=null){
+        setState((){
         _image=bytes;
         _backdrop=uri;
-      });
+        });
+      }
     } on PlatformException {
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Choose a local image that can be opened.')));
     }
@@ -216,7 +218,7 @@ class _PhotoStudioState extends State<PhotoStudio> {
 
 class _Erase extends CustomPainter {
   final List<List<double>> strokes;
-  _Erase(this.strokes);
+  new(this.strokes);
 
   @override
   void paint(Canvas canvas,Size size){
