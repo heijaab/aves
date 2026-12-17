@@ -1,5 +1,3 @@
-import 'package:aves/app_mode.dart';
-import 'package:provider/provider.dart';
 import 'package:aves/widgets/manual_folders.dart';
 import 'package:aves/model/filters/covered/stored_album.dart';
 import 'package:aves/model/filters/filters.dart';
@@ -48,8 +46,7 @@ class _InteractiveFilterTileState<T extends CollectionFilter> extends State<Inte
 
   @override
   Widget build(BuildContext context) {
-    final album = gridItem.filter;
-    final tile = MetaData(
+    return MetaData(
       metaData: ScalerMetadata(gridItem),
       child: FilterTile(
         gridItem: gridItem,
@@ -62,28 +59,6 @@ class _InteractiveFilterTileState<T extends CollectionFilter> extends State<Inte
         onTap: (_) => widget.onTap(gridItem, _navigate),
         heroType: effectiveHeroType,
       ),
-    );
-    if (album is! StoredAlbumFilter || album.isVault || settings.isReadOnly || widget.chipExtent < 80 ||
-        context.read<ValueNotifier<AppMode>>().value != .main || ManualFolders.albums.value.contains(album.album)) {
-      return tile;
-    }
-    return Stack(
-      fit: StackFit.passthrough,
-      children: [
-        tile,
-        Positioned(
-          top: 3,
-          left: 3,
-          child: IconButton(
-            tooltip: 'Quick lock • hide with .nomedia',
-            icon: const DecoratedBox(
-              decoration: BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
-              child: Padding(padding: EdgeInsets.all(6), child: Icon(Icons.lock_open, color: Colors.white, size: 18)),
-            ),
-            onPressed: () => ManualFolders.openAlbum(album.album),
-          ),
-        ),
-      ],
     );
   }
 

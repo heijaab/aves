@@ -157,9 +157,11 @@ open class MainActivity : FlutterFragmentActivity() {
                 "root" -> result.success(android.os.Environment.getExternalStorageDirectory().absolutePath)
                 "album" -> {
                     val path = call.arguments as String
-                    val intent = Intent(this, QuickLockActivity::class.java).putExtra("album", path)
-                    startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
-                    result.success(null)
+                    if (quickLock?.pending() == true) {
+                        result.success(null)
+                    } else {
+                        quickLock = QuickLockController(this).also { it.begin(path, result) }
+                    }
                 }
                 "open" -> {
                     startActivity(Intent(this, FolderLockActivity::class.java).putExtra("folder", call.arguments as? String))
@@ -268,6 +270,7 @@ open class MainActivity : FlutterFragmentActivity() {
 
     override fun onDestroy() {
         Log.i(LOG_TAG, "onDestroy")
+        quickLock?.dispose()
         mediaSessionHandler.dispose()
         mediaStoreChangeStreamHandler.dispose()
         settingsChangeStreamHandler.dispose()
@@ -379,9 +382,14 @@ open class MainActivity : FlutterFragmentActivity() {
     }
 
     @Deprecated("Deprecated in Java")
+    private var quickLock: QuickLockController? = null
     private var backgroundReply: MethodChannel.Result? = null
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == QuickLockController.REQUEST) {
+            quickLock?.grant(resultCode, data)
+            return
+        }
         if (requestCode == 47281) {
             backgroundReply?.success(if (resultCode == Activity.RESULT_OK) data?.data?.toString() else null)
             backgroundReply = null

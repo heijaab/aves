@@ -16,9 +16,15 @@ class const ManualFolders({super.key, final bool compact = false}) extends State
 
   static bool encrypted(String path) => _encryption.containsKey(path);
 
-  static Future<void> openAlbum(String path) {
+  static final _changes = ValueNotifier<int>(0);
+  static Future<void> openAlbum(String path) async {
     final uri = _encryption[path];
-    return uri == null ? _channel.invokeMethod<void>('album', path) : _channel.invokeMethod<void>('open', uri);
+    if (uri != null) {
+      await _channel.invokeMethod<void>('open', uri);
+      return;
+    }
+    await _channel.invokeMethod<void>('album', path);
+    _changes.value++;
   }
 
   static String? _path(String value, String primary) {
@@ -43,11 +49,13 @@ class _ManualFoldersState extends State<ManualFolders> with WidgetsBindingObserv
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    ManualFolders._changes.addListener(_refresh);
     _refresh();
   }
 
   @override
   void dispose() {
+    ManualFolders._changes.removeListener(_refresh);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -57,12 +65,15 @@ class _ManualFoldersState extends State<ManualFolders> with WidgetsBindingObserv
     if (state == AppLifecycleState.resumed) _refresh();
   }
 
+  int _revision = 0;
+
   Future<void> _refresh() async {
+    final revision = ++_revision;
     try {
       final primary = await ManualFolders._channel.invokeMethod<String>('root');
       if (primary == null) return;
       final folders = await ManualFolders._channel.invokeMapMethod<String, String>('list');
-      if (mounted && folders != null) {
+      if (mounted && revision == _revision && folders != null) {
         ManualFolders._incomplete = folders.entries
             .where((item) => RegExp(r'^(Mixed|Processing|Check folder) • ').hasMatch(item.value))
             .map((item) => ManualFolders._path(item.key, primary))
@@ -79,7 +90,8 @@ class _ManualFoldersState extends State<ManualFolders> with WidgetsBindingObserv
             .nonNulls
             .toSet();
         if (!foundation.setEquals(marked, ManualFolders.hidden.value)) ManualFolders.hidden.value = marked;
-        ManualFolders.albums.value = folders.keys.map((uri) => ManualFolders._path(uri, primary)).nonNulls.toSet();
+        final paths = folders.keys.map((uri) => ManualFolders._path(uri, primary)).nonNulls.toSet();
+        if (!foundation.setEquals(paths, ManualFolders.albums.value)) ManualFolders.albums.value = paths;
         setState(() => _folders = folders);
       }
     } on MissingPluginException {
@@ -112,7 +124,7 @@ class _ManualFoldersState extends State<ManualFolders> with WidgetsBindingObserv
         const ListTile(
           leading: Icon(Icons.lock_outline),
           title: Text('Quick lock'),
-          subtitle: Text('Tap a padlock in Albums to hide with .nomedia. Files stay unencrypted.'),
+          subtitle: Text('Long-press an album and tap Lock. Tap a locked album to unhide it. Files stay unencrypted.'),
         ),
         for (final folder in _folders.entries.where((item) => item.value.startsWith('.nomedia • ')))
           ListTile(
