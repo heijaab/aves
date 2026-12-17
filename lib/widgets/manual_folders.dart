@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:aves/model/source/collection_source.dart';
 import 'package:flutter/foundation.dart' as foundation;
 import 'package:flutter/services.dart';
@@ -8,6 +10,7 @@ class const ManualFolders({super.key, final bool compact = false}) extends State
   static bool needsCheck(String path) => _incomplete.contains(path);
 
   static Future<void> loadLocks() async {
+    if (!Platform.isAndroid) return;
     try {
       final primary = await _channel.invokeMethod<String>('root');
       if (primary == null) return;
