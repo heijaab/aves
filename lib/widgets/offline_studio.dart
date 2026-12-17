@@ -140,19 +140,33 @@ class _OfflineStudioState extends State<OfflineStudio> {
     if (q.isEmpty || _busy) return;
     setState(() => _busy = true);
     try {
-      List<String>? ranked;
+      final clean = q.replaceFirst(RegExp(r'^(?:please )?(?:show|find|search for|get) (?:me )?(?:all )?(?:my )?'), '')
+          .replaceFirst(RegExp(r'^(?:photos?|pictures?|images?) (?:of|with|showing) '), '').trim();
+      final prompt = clean.isEmpty ? q : clean;
+      final terms = RegExp(r'[a-z0-9]+').allMatches(prompt).map((m) => m[0]!)
+          .where((s) => !const {'a','an','the','and','with','in','on','at','of','my'}.contains(s)).toSet();
+      var scores = <String,double>{};
       try {
-        ranked = await _ai.invokeListMethod<String>('search', q);
+        scores = await _ai.invokeMapMethod<String,double>('search', prompt) ?? {};
       } on PlatformException catch (e) {
         _error = 'Using text and tags • ${e.message}';
       }
       if (!mounted) return;
-      final matches = _info.keys.where((p) {
-        final row = _info[p]!;
-        return '$p ${row['text']} ${row['tags']}'.toLowerCase().contains(q);
-      });
+      for (final item in _info.entries) {
+        final row = item.value;
+        final name = item.key.split('/').last;
+        final lines = [name, row['text'] as String, ...(row['tags'] as List).cast<String>()].join(' ').toLowerCase();
+        final words = RegExp(r'[a-z0-9]+').allMatches(lines).map((m) => m[0]!).toSet();
+        final hits = terms.where((t) => words.contains(t) || words.contains('${t}s') || (t.endsWith('s') && words.contains(t.substring(0,t.length-1)))).length;
+        final exact = lines.contains(prompt) && (prompt.contains(' ') || terms.isEmpty || words.contains(prompt));
+        final full = terms.isNotEmpty && hits == terms.length;
+        if (exact || full || scores.containsKey(item.key)) {
+          scores[item.key] = (scores[item.key] ?? .22) + (exact ? .11 : full ? .085 : 0.0) + (terms.isEmpty ? 0.0 : .04*hits/terms.length);
+        }
+      }
+      final ranked = scores.keys.toList()..sort((a,b) => scores[b]!.compareTo(scores[a]!));
       setState(() {
-        _groups['Best matches'] = {...matches, ...?ranked};
+        _groups['Best matches'] = ranked.toSet();
         _album = 'Best matches';
       });
     } on PlatformException catch (e) {
@@ -274,7 +288,9 @@ class _OfflineStudioState extends State<OfflineStudio> {
               ),
             Expanded(
               child: results.isEmpty
-                  ? const Center(child: Padding(
+                  ? _album == 'Best matches'
+                      ? const Center(child: Text('No close matches in scanned photos. Try a shorter description.'))
+                      : const Center(child: Padding(
                       padding: EdgeInsets.all(28),
                       child: Text('Photos stay on this device. Search, group faces and find similar shots. Scan results clear when you leave this page. Tap a scanned photo to copy text or save an edit.', textAlign: TextAlign.center),
                     ))

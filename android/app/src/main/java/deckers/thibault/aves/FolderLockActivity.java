@@ -392,11 +392,17 @@ public final class FolderLockActivity extends Activity {
             catch(Error e){failure.compareAndSet(null,new IOException(e));}
             finally{if(!headers)FolderCipher.clearBuffers();}
         };
-        Thread second=total>1?new Thread(work):null;
-        if(second!=null)second.start();
-        work.run();
-        if(second!=null)while(second.isAlive()){
-            try{second.join();}catch(InterruptedException e){failure.compareAndSet(null,e);}
+        Thread[] helpers=new Thread[Math.max(0,Math.min(5,total)-1)];
+        try{
+            for(int i=0;i<helpers.length;i++){
+                helpers[i]=new Thread(work,"HGallery-"+i);
+                helpers[i].start();
+            }
+            work.run();
+        }finally{
+            for(Thread helper:helpers)if(helper!=null)while(helper.isAlive()){
+                try{helper.join();}catch(InterruptedException e){failure.compareAndSet(null,e);}
+            }
         }
         if(failure.get()!=null)throw failure.get();
         if(completed.get()!=total)throw new IOException();
@@ -407,7 +413,7 @@ public final class FolderLockActivity extends Activity {
         busy=true;
         boolean unlock=!sealed.isEmpty();
         List<Item> files=unlock?sealed:plain;
-        page(unlock?"Unlocking folder":"Locking folder",label+"\nSecuring key…");
+        page(unlock?"Unlocking folder":"Locking folder",label+"\nPreparing key • up to 5 files at once");
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         progress.setMax(files.size());progress.setIndeterminate(true);
         progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));

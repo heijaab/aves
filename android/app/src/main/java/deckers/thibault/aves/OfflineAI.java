@@ -44,6 +44,7 @@ public final class OfflineAI implements MethodChannel.MethodCallHandler {
                 Object result;
                 String arg=call.arguments instanceof String?(String)call.arguments:"";
                 switch(call.method){
+                    case "studio": result=studio(call);break;
                     case "clear": release();result=null;break;
                     case "search": result=search(arg);break;
                     case "scan": result=scan(arg);break;
@@ -262,17 +263,28 @@ public final class OfflineAI implements MethodChannel.MethodCallHandler {
         }
         ids[n++]=49407;return Arrays.copyOf(ids,n);
     }
-    private List<String> search(String query)throws Exception{
+    private float[] embed(String query)throws Exception{
         long[] ids=tokens(query);
         try(OnnxTensor input=OnnxTensor.createTensor(OrtEnvironment.getEnvironment(),new long[][]{ids});
             OrtSession.Result result=session("text").run(Collections.singletonMap("input_ids",input))){
-            float[] v=norm(((float[][])result.get(0).getValue())[0]);
-            Map<String,Double> scores=new HashMap<>();
-            for(Map.Entry<String,float[]> e:images.entrySet())scores.put(e.getKey(),dot(v,e.getValue()));
-            ArrayList<String> sorted=new ArrayList<>(scores.keySet());
-            sorted.sort((a,b)->Double.compare(scores.get(b),scores.get(a)));
-            return sorted.subList(0,Math.min(30,sorted.size()));
+            return norm(((float[][])result.get(0).getValue())[0]);
         }
+    }
+    private Map<String,Double> search(String query)throws Exception{
+        Map<String,Double> scores=new HashMap<>();
+        if(images.isEmpty())return scores;
+        float[] raw=embed(query),caption=embed("a photo of "+query);
+        double best=-1,sum=0;
+        for(Map.Entry<String,float[]> e:images.entrySet()){
+            double score=.55*dot(raw,e.getValue())+.45*dot(caption,e.getValue());
+            if(!Double.isFinite(score))continue;
+            scores.put(e.getKey(),score);best=Math.max(best,score);sum+=score;
+        }
+        double threshold=Math.max(.225,best-.047);
+        if(scores.size()>20)threshold=Math.max(threshold,Math.min(best-.012,sum/scores.size()+.015));
+        Iterator<Double> it=scores.values().iterator();
+        while(it.hasNext())if(it.next()<threshold)it.remove();
+        return scores;
     }
     private static int clip(float v){return Math.min(255,Math.max(0,Math.round(v)));}
     private Bitmap cut(Bitmap b)throws Exception{
@@ -311,15 +323,46 @@ public final class OfflineAI implements MethodChannel.MethodCallHandler {
         }
         return out;
     }
+    private String studio(MethodCall call)throws Exception{
+        if(Build.VERSION.SDK_INT<29)throw new UnsupportedOperationException();
+        String path=call.argument("path");
+        List<Number> values=call.argument("matrix");
+        float[] color=new float[20];
+        for(int i=0;i<20;i++)color[i]=values.get(i).floatValue();
+        List<Number> crop=call.argument("crop");
+        int turns=call.<Integer>argument("turns");
+        boolean flip=call.<Boolean>argument("flip");
+        Bitmap src=decode(allowed(path),4096),dst=null;
+        try{
+            float w=src.getWidth(),h=src.getHeight();
+            float left=crop.get(0).floatValue()*w,top=crop.get(1).floatValue()*h;
+            int cw=Math.max(1,Math.round(crop.get(2).floatValue()*w));
+            int ch=Math.max(1,Math.round(crop.get(3).floatValue()*h));
+            dst=Bitmap.createBitmap(turns%2==0?cw:ch,turns%2==0?ch:cw,Bitmap.Config.ARGB_8888);
+            Canvas canvas=new Canvas(dst);
+            canvas.translate(dst.getWidth()/2f,dst.getHeight()/2f);
+            canvas.rotate(90*turns);
+            canvas.scale(flip?-1:1,1);
+            Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG);
+            paint.setColorFilter(new ColorMatrixColorFilter(color));
+            canvas.drawBitmap(src,-left-cw/2f,-top-ch/2f,paint);
+            return publish(dst,"Edit-");
+        }finally{src.recycle();if(dst!=null)dst.recycle();}
+    }
     private String edit(String path,boolean remove)throws Exception{
         if(Build.VERSION.SDK_INT<29)throw new UnsupportedOperationException();
         Bitmap src=decode(allowed(path),remove?3072:1280);
         Bitmap edited=null;
-        ContentResolver resolver=app.getContentResolver();Uri uri=null;
         try{
             edited=remove?cut(src):enhance(src);
+            return publish(edited,remove?"Cutout-":"Enhanced-");
+        }finally{src.recycle();if(edited!=null)edited.recycle();}
+    }
+    private String publish(Bitmap edited,String prefix)throws Exception{
+        ContentResolver resolver=app.getContentResolver();Uri uri=null;
+        try{
             ContentValues data=new ContentValues();
-            String name=(remove?"Cutout-":"Enhanced-")+System.currentTimeMillis()+".png";
+            String name=prefix+System.currentTimeMillis()+".png";
             data.put(MediaStore.Images.Media.DISPLAY_NAME,name);
             data.put(MediaStore.Images.Media.MIME_TYPE,"image/png");
             data.put(MediaStore.Images.Media.RELATIVE_PATH,"Pictures/H Gallery");
@@ -332,6 +375,5 @@ public final class OfflineAI implements MethodChannel.MethodCallHandler {
             if(resolver.update(uri,data,null,null)!=1)throw new IOException();
             return "Pictures/H Gallery/"+name;
         }catch(Exception e){if(uri!=null)resolver.delete(uri,null,null);throw e;}
-        finally{src.recycle();if(edited!=null)edited.recycle();}
     }
 }

@@ -1,3 +1,4 @@
+import 'package:aves/widgets/photo_studio.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -253,6 +254,11 @@ class EntryActionDelegate with FeedbackMixin, PermissionAwareMixin, SizeAwareMix
           ).dispatch(context);
         }
       case .edit:
+        final photoPath = targetEntry.path;
+        if (targetEntry.isImage && photoPath != null && photoPath.startsWith('/storage/')) {
+          Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PhotoStudio(path: photoPath)));
+          return;
+        }
         appService.edit(targetEntry.uri, targetEntry.mimeType).then((fields) async {
           final error = fields['error'] as String?;
           if (error == null) {

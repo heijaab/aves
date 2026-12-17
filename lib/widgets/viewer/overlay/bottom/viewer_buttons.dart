@@ -1,3 +1,4 @@
+import 'package:aves/model/entry/extensions/props.dart';
 import 'dart:math';
 
 import 'package:aves/app_mode.dart';
@@ -81,7 +82,7 @@ class const ViewerButtons({
           return Selector<Settings, bool>(
             selector: (context, s) => s.isRotationLocked,
             builder: (context, _, child) {
-              final quickActions = (trashed ? EntryActions.trashed : settings.viewerQuickActions).where(isVisible).where(actionDelegate.canApply).take(max(0, availableCount - 1)).toList();
+              final quickActions = (trashed ? EntryActions.trashed : <EntryAction>{if (pageEntry.isImage) EntryAction.edit, ...settings.viewerQuickActions}).where(isVisible).where(actionDelegate.canApply).take(max(0, availableCount - 1)).toList();
               List<EntryAction> getMenuActions(List<EntryAction> categoryActions) {
                 return categoryActions.where((action) => !quickActions.contains(action)).where(isVisible).toList();
               }
