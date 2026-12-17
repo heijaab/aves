@@ -9,6 +9,8 @@ class const ManualFolders({super.key, final bool compact = false}) extends State
   static final hidden = ValueNotifier<Set<String>>({});
   static bool hides(String? dir) => dir != null && hidden.value.any((root) => dir == root || dir.startsWith('$root/'));
 
+  static final recent = ValueNotifier<Set<String>>({});
+  static Future<void> preview(String path) => _channel.invokeMethod<void>('previewAlbum', path);
   static final albums = ValueNotifier<Set<String>>({});
   static const _channel = MethodChannel('hgallery/folders');
 
@@ -73,6 +75,7 @@ class _ManualFoldersState extends State<ManualFolders> with WidgetsBindingObserv
       final primary = await ManualFolders._channel.invokeMethod<String>('root');
       if (primary == null) return;
       final folders = await ManualFolders._channel.invokeMapMethod<String, String>('list');
+      final recent = await ManualFolders._channel.invokeListMethod<String>('recent') ?? <String>[];
       if (mounted && revision == _revision && folders != null) {
         ManualFolders._incomplete = folders.entries
             .where((item) => RegExp(r'^(Mixed|Processing|Check folder) • ').hasMatch(item.value))
@@ -89,6 +92,8 @@ class _ManualFoldersState extends State<ManualFolders> with WidgetsBindingObserv
             .map((item) => ManualFolders._path(item.key, primary))
             .nonNulls
             .toSet();
+        final restored = recent.toSet();
+        if (!foundation.setEquals(restored, ManualFolders.recent.value)) ManualFolders.recent.value = restored;
         if (!foundation.setEquals(marked, ManualFolders.hidden.value)) ManualFolders.hidden.value = marked;
         final paths = folders.keys.map((uri) => ManualFolders._path(uri, primary)).nonNulls.toSet();
         if (!foundation.setEquals(paths, ManualFolders.albums.value)) ManualFolders.albums.value = paths;
@@ -121,6 +126,15 @@ class _ManualFoldersState extends State<ManualFolders> with WidgetsBindingObserv
             title: Text(folder.value),
             onTap: () => _open(folder.key),
           ),
+        ListTile(
+          leading: const Icon(Icons.folder_open),
+          title: const Text('Find missing album'),
+          subtitle: const Text('Choose an unlocked folder to view and rescan its photos and videos'),
+          onTap: () async {
+            await ManualFolders._channel.invokeMethod<void>('findAlbum');
+            ManualFolders._changes.value++;
+          },
+        ),
         const ListTile(
           leading: Icon(Icons.lock_outline),
           title: Text('Quick lock'),

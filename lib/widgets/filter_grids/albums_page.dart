@@ -60,7 +60,7 @@ class AlbumListPage extends StatelessWidget {
                 listenable: appInventory.areAppNamesReadyNotifier,
                 builder: (context, child) {
                   return ListenableBuilder(
-                    listenable: Listenable.merge({albumGrouping, dynamicAlbums, ManualFolders.albums}),
+                    listenable: Listenable.merge({albumGrouping, dynamicAlbums, ManualFolders.albums, ManualFolders.recent}),
                     builder: (context, child) => StreamBuilder<AlbumsChangedEvent>(
                       stream: source.eventBus.on<AlbumsChangedEvent>(),
                       builder: (context, _) {
@@ -124,6 +124,7 @@ class AlbumListPage extends StatelessWidget {
       final allowed = settings.visibleFolders;
       final allAlbums = {
         ...source.rawAlbums,
+        if (showLocked) ...ManualFolders.recent.value.where((path) => !ManualFolders.hides(path) && (allowed == null || allowed.contains(path))),
         if (showLocked) ...ManualFolders.albums.value.where((path) => allowed == null || allowed.contains(path)),
       };
       if (groupUri == null) {

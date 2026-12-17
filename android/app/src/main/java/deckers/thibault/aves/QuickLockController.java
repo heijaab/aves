@@ -34,6 +34,7 @@ public final class QuickLockController {
     private String label;
     private Uri tree;
     private boolean busy;
+    public java.util.function.Consumer<Uri> onUnlocked;
     private boolean waiting;
     private AlertDialog pinDialog;
 
@@ -170,9 +171,14 @@ public final class QuickLockController {
                 if(!DocumentsContract.deleteDocument(resolver,marker))throw new IOException();
             }else foreign=true;
         }
-        if(!prefs.edit().remove(key).remove(album).commit())throw new IOException();
+        if(foreign)return "The .nomedia file was changed by another app. Check the folder in your file manager.";
+        String[] parts=id.split(":",2);
+        File base="primary".equals(parts[0])?Environment.getExternalStorageDirectory():new File("/storage",parts[0]);
+        String path=new File(base,parts[1]).getAbsolutePath();
+        if(!prefs.edit().remove(key).remove(album).putString("recentAlbum:"+path,tree.toString()).commit())throw new IOException();
+
         rescanFolder(id);
-        return foreign?"The .nomedia file changed. H Gallery removed its own lock but left that file intact. The folder may still be hidden.":"Unhidden • "+label+"\nAndroid may take time to refresh the gallery.";
+        return "Unhidden • "+label+"\nAndroid may take time to refresh the gallery.";
     }
     private void changeMarker(boolean hide){
         if(!running.compareAndSet(false,true)){message("Another operation is in progress.");return;}
@@ -188,6 +194,7 @@ public final class QuickLockController {
                 busy=false;
                 if(isFinishing()||isDestroyed())return;
                 if(summary.startsWith("Hidden • ")||summary.startsWith("Unhidden • ")){
+                    if(!hide&&onUnlocked!=null)onUnlocked.accept(tree);
                     Toast.makeText(host,hide?"Quick locked":"Quick unlocked",Toast.LENGTH_SHORT).show();
                     finish();
                 }else message(summary);

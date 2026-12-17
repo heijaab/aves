@@ -150,11 +150,35 @@ open class MainActivity : FlutterFragmentActivity() {
                 }
             }
         }
-        MethodChannel(messenger, "hgallery/folders").setMethodCallHandler { call, result ->
+        val folderChannel = MethodChannel(messenger, "hgallery/folders")
+        recovery = AlbumRecovery(this) { uri -> mediaStoreChangeStreamHandler.success(uri) }
+        folderChannel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "list" -> result.success(getSharedPreferences("manual_folders", 0).all
                     .filterKeys { it.startsWith("tree:") }.mapKeys { it.key.removePrefix("tree:") })
                 "root" -> result.success(android.os.Environment.getExternalStorageDirectory().absolutePath)
+                "recent" -> result.success(getSharedPreferences("manual_folders", 0).all.keys
+                    .filter { it.startsWith("recentAlbum:") }.map { it.removePrefix("recentAlbum:") })
+                "previewAlbum" -> {
+                    val path = call.arguments as String
+                    val tree = getSharedPreferences("manual_folders", 0).getString("recentAlbum:$path", null)
+                    if (tree != null) recovery.start(Uri.parse(tree), true, false) {}
+                    result.success(null)
+                }
+                "findAlbum" -> {
+                    if (albumPicker != null) {
+                        result.success(null)
+                    } else {
+                        albumPicker = result
+                        try {
+                            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), 47283)
+                        } catch (_: Exception) {
+                            albumPicker = null
+                            result.success(null)
+                        }
+                    }
+                }
                 "security" -> {
                     if (quickLock?.pending() == true) {
                         result.success(null)
@@ -167,7 +191,10 @@ open class MainActivity : FlutterFragmentActivity() {
                     if (quickLock?.pending() == true) {
                         result.success(null)
                     } else {
-                        quickLock = QuickLockController(this).also { it.begin(path, result) }
+                        val controller = QuickLockController(this)
+                        quickLock = controller
+                        controller.onUnlocked = java.util.function.Consumer { uri -> recovery.start(uri, false, true) {} }
+                        controller.begin(path, result)
                     }
                 }
                 "open" -> {
@@ -277,6 +304,7 @@ open class MainActivity : FlutterFragmentActivity() {
 
     override fun onDestroy() {
         Log.i(LOG_TAG, "onDestroy")
+        if (::recovery.isInitialized) recovery.close()
         quickLock?.dispose()
         mediaSessionHandler.dispose()
         mediaStoreChangeStreamHandler.dispose()
@@ -389,10 +417,28 @@ open class MainActivity : FlutterFragmentActivity() {
     }
 
     @Deprecated("Deprecated in Java")
+    private lateinit var recovery: AlbumRecovery
+    private var albumPicker: MethodChannel.Result? = null
     private var quickLock: QuickLockController? = null
     private var backgroundReply: MethodChannel.Result? = null
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == 47283) {
+            val reply = albumPicker
+            albumPicker = null
+            val tree = data?.data
+            if (resultCode == Activity.RESULT_OK && tree != null && tree.authority == "com.android.externalstorage.documents") {
+                try {
+                    contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    recovery.start(tree, true, true) { reply?.success(null) }
+                } catch (_: Exception) {
+                    reply?.success(null)
+                }
+            } else {
+                reply?.success(null)
+            }
+            return
+        }
         if (requestCode == QuickLockController.REQUEST) {
             quickLock?.grant(resultCode, data)
             return
