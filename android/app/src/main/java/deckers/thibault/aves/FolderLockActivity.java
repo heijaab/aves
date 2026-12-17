@@ -94,6 +94,7 @@ public final class FolderLockActivity extends Activity {
         if(path!=null){selectAlbum(path);return;}
         String uri=getIntent().getStringExtra("folder");
         if(uri==null) pick(); else {
+            if(existingFast(Uri.parse(uri)))return;
             requestedId=DocumentsContract.getTreeDocumentId(Uri.parse(uri));
             for(UriPermission permission:getContentResolver().getPersistedUriPermissions()){
                 if(permission.getUri().toString().equals(uri)&&permission.isReadPermission()&&permission.isWritePermission()){
@@ -125,6 +126,7 @@ public final class FolderLockActivity extends Activity {
             return;
         }
         Uri target=DocumentsContract.buildTreeDocumentUri(AUTHORITY,requestedId);
+        if(existingFast(target))return;
         for(UriPermission grant:getContentResolver().getPersistedUriPermissions()){
             if(target.equals(grant.getUri()) && grant.isReadPermission() && grant.isWritePermission()){
                 inspect(target);return;
@@ -135,7 +137,7 @@ public final class FolderLockActivity extends Activity {
         picker();
     }
     private void pick(){
-        page("H Gallery","Choose a local folder. To recover a folder after reinstalling, select it again and enter its PIN.");
+        page("H Gallery","Choose a local folder. Only encrypted folders can be recovered after reinstalling. Restore Fast Lock files before uninstalling.");
         button("Choose folder",this::picker);
         picker();
     }
@@ -159,6 +161,7 @@ public final class FolderLockActivity extends Activity {
                 return;
             }
             getContentResolver().takePersistableUriPermission(uri, data.getFlags()&3);
+            if(awaitingRestore){awaitingRestore=false;transferFast(true);return;}
             inspect(uri);
         }catch(Exception e){message("Allow read and write access and try again.");}
     }
@@ -166,6 +169,7 @@ public final class FolderLockActivity extends Activity {
         page("H Gallery • Folder lock",info); button("Return to gallery",this::finish);
     }
     private void inspect(Uri uri){
+        if(existingFast(uri))return;
         tree=uri;
         String id=DocumentsContract.getTreeDocumentId(tree);
         label=id.substring(id.indexOf(':')+1);
@@ -177,7 +181,7 @@ public final class FolderLockActivity extends Activity {
                 if(!sealed.isEmpty()){
                     try(DataInputStream in=new DataInputStream(input(sealed.get(0).uri))){salt=FolderCipher.salt(in);}
                 }else salt=FolderCipher.random(32);
-                runOnUiThread(this::prompt);
+                runOnUiThread(this::chooseLock);
             } catch(Exception e){runOnUiThread(()->message("Cannot read the folder or its lock header. Choose the folder again and check access. Files were left in place."));}
         }).start();
     }
@@ -258,6 +262,7 @@ public final class FolderLockActivity extends Activity {
         final String alias="hg.pin.check";
         KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);
         if(!ks.containsAlias(alias)){
+            if(prefs.contains("pinProof"))throw new GeneralSecurityException("PIN verification key unavailable");
             KeyGenerator generator=KeyGenerator.getInstance("HmacSHA256","AndroidKeyStore");
             generator.init(new KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_SIGN)
                 .setDigests(KeyProperties.DIGEST_SHA256).build());
@@ -400,7 +405,7 @@ public final class FolderLockActivity extends Activity {
             if(!committed)try{DocumentsContract.deleteDocument(resolver,temp);}catch(Exception ignored){}
         }
     }
-    @Override protected void onDestroy(){if(!busy)verifier.shutdown();super.onDestroy();}
+    @Override protected void onDestroy(){previews.shutdownNow();if(!busy)verifier.shutdown();super.onDestroy();}
     @Override public void onBackPressed(){if(!busy)super.onBackPressed();}
     private int batch(List<Item> items,byte[] key,boolean unlock,
                       java.util.concurrent.atomic.AtomicInteger completed)throws Exception{
@@ -531,5 +536,329 @@ public final class FolderLockActivity extends Activity {
                 }
             });
         }).start();
+    }
+    private String fastKey(){return "fast:"+tree;}
+    private File fastRoot(){
+        return new File(getNoBackupFilesDir(),"private-"+UUID.nameUUIDFromBytes(tree.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+    private boolean existingFast(Uri uri){
+        tree=uri;
+        if(!fastRoot().isDirectory())return false;
+        label=DocumentsContract.getTreeDocumentId(tree).split(":",2)[1];
+        fastHome();
+        return true;
+    }
+    private class Bridge implements FastStore.PublicFiles {
+        final String base=DocumentsContract.getTreeDocumentId(tree);
+        final ContentResolver cr=getContentResolver();
+        final HashMap<String,Uri> parents=new HashMap<>();
+        Uri doc(String path)throws IOException{
+            return DocumentsContract.buildDocumentUriUsingTree(tree,base+"/"+FastStore.safe(path));
+        }
+        String relative(Item item)throws Exception{
+            String id=DocumentsContract.getDocumentId(item.uri);
+            if(!id.startsWith(base+"/"))throw new IOException();
+            String path=FastStore.safe(id.substring(base.length()+1));
+            if(!new File(path).getName().equals(item.name)||!doc(path).equals(item.uri))throw new IOException();
+            return path;
+        }
+        public InputStream open(String path)throws Exception{return input(doc(path));}
+        public void remove(String path)throws Exception{
+            if(!DocumentsContract.deleteDocument(cr,doc(path)))throw new IOException();
+        }
+        public boolean exists(String path)throws Exception{
+            try(android.database.Cursor c=cr.query(doc(path),new String[]{Document.COLUMN_DOCUMENT_ID},null,null,null)){
+                return c!=null&&c.moveToFirst();
+            }catch(IllegalArgumentException missing){return false;}
+        }
+        Uri directory(String path)throws Exception{
+            if(path.isEmpty())return DocumentsContract.buildDocumentUriUsingTree(tree,base);
+            if(parents.containsKey(path))return parents.get(path);
+            int cut=path.lastIndexOf('/');
+            Uri parent=directory(cut<0?"":path.substring(0,cut));
+            Uri result=exists(path)?doc(path):DocumentsContract.createDocument(cr,parent,Document.MIME_TYPE_DIR,path.substring(cut+1));
+            if(!doc(path).equals(result))throw new IOException();
+            parents.put(path,result);
+            return result;
+        }
+        public void publish(String path,File file)throws Exception{
+            int cut=path.lastIndexOf('/');
+            Uri parent=directory(cut<0?"":path.substring(0,cut));
+            Uri tmp=Objects.requireNonNull(DocumentsContract.createDocument(cr,parent,"application/octet-stream","."+UUID.randomUUID()+".restore"));
+            try{
+                byte[] digest;
+                try(ParcelFileDescriptor fd=Objects.requireNonNull(cr.openFileDescriptor(tmp,"wt"));
+                    FileOutputStream stream=new ParcelFileDescriptor.AutoCloseOutputStream(fd)){
+                    digest=FastStore.transfer(new FileInputStream(file),stream);
+                    stream.getFD().sync();
+                }
+                FastStore.same(digest,FastStore.transfer(input(tmp),null));
+                if(exists(path))throw new IOException();
+                Uri result=Objects.requireNonNull(DocumentsContract.renameDocument(cr,tmp,path.substring(cut+1)));
+                tmp=null;
+                if(!doc(path).equals(result))throw new IOException();
+            }finally{if(tmp!=null)try{DocumentsContract.deleteDocument(cr,tmp);}catch(Exception ignored){}}
+        }
+        public void progress(String phase,int done,int total)throws Exception{
+            if(isFinishing()||isDestroyed())throw new IOException();
+            if(done%Math.max(1,total/100)==0||done==total-1)runOnUiThread(()->status.setText(label+"\n"+phase+" • "+(done+1)+" of "+total));
+        }
+    }
+    private void transferFast(boolean restore){
+        if(!running.compareAndSet(false,true)){message("Another operation is in progress.");return;}
+        busy=true;
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        page(restore?"Restore originals":"Fast Lock",label+"\nKeep this folder unchanged until the transfer finishes.");
+        new Thread(()->{
+            String result;
+            Bridge bridge=new Bridge();
+            FastStore store=new FastStore(fastRoot(),bridge);
+            try{
+                if(!prefs.edit().putString("tree:"+tree,"Processing • "+label).putBoolean(fastKey(),false).commit())throw new IOException();
+                if(restore){
+                    store.restore();
+                    prefs.edit().remove("tree:"+tree).remove(fastKey()).commit();
+                    result="Restored and verified. Files are public again. You can now choose encryption for this folder.";
+                }else{
+                    Map<String,Long> items=new LinkedHashMap<>();
+                    long bytes=0;
+                    for(Item item:plain){
+                        if(items.put(bridge.relative(item),item.size)!=null)throw new IOException();
+                        bytes=Math.addExact(bytes,item.size);
+                    }
+                    if(bytes+33554432L>getNoBackupFilesDir().getUsableSpace())throw new IOException();
+                    store.move(items);
+                    plain.clear();sealed.clear();scan(bridge.base,0);
+                    if(!plain.isEmpty()||!sealed.isEmpty())throw new IOException();
+                    prefs.edit().putString("tree:"+tree,"Fast Lock • "+label).commit();
+                    result="Locked "+items.size()+" files. Keep this installation until you restore them. New files in the original folder remain public.";
+                }
+            }catch(Exception e){
+                if(store.root.exists()){
+                    prefs.edit().putString("tree:"+tree,"Check folder • "+label).commit();
+                    result="Transfer incomplete. Some files may be public. Keep this app installed. Check storage, folder access and conflicting names, then unlock and restore again.";
+                }else{
+                    prefs.edit().remove("tree:"+tree).remove(fastKey()).commit();
+                    result="Could not start Fast Lock. Check permissions and free space for a full copy. Originals were left in place.";
+                }
+            }finally{running.set(false);}
+            final String summary=result;
+            runOnUiThread(()->{
+                busy=false;
+                if(isDestroyed())return;
+                getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                message(summary);
+            });
+        }).start();
+    }
+    private void chooseLock(){
+        if(isFinishing()||isDestroyed())return;
+        if(!sealed.isEmpty()||plain.isEmpty()){prompt();return;}
+        page("Lock folder",label+" • "+plain.size()+" files including subfolders");
+        button("Fast Lock • app-private storage",()->{
+            page("Before you move files","Fast Lock moves all "+plain.size()+" files to this installation without extra encryption. Other ordinary apps lose access to the originals. Existing backups and cached copies may remain.\n\nUninstalling H Gallery or clearing app data deletes these private files. Keep a backup. Use Restore before switching versions. New files stay public.");
+            button("Continue to Fast Lock",()->fastAuth("Move and lock",()->transferFast(false)));
+            button("Cancel",this::finish);
+        });
+        button("Encrypt in original folder",this::prompt);
+        button("Cancel",this::finish);
+    }
+    private void fastAuth(String action,Runnable success){
+        boolean setup=!prefs.contains("pinProof");
+        if(setup&&fastRoot().exists()){message("Gallery PIN unavailable. Keep this app installed and do not clear storage.");return;}
+        page(action,label+"\n"+(setup?"Set your gallery PIN once. Use at least 4 digits.":"Use your gallery PIN or enabled biometrics."));
+        EditText pin=field(setup?"Set PIN":"Gallery PIN");
+        EditText again=setup?field("Repeat PIN"):null;
+        boolean supported=strongAuth();
+        CheckBox use=new CheckBox(this);
+        use.setChecked(prefs.getBoolean("fastBio",prefs.getBoolean("preferBio",setup)));
+        if(supported){
+            use.setText("Use strong biometrics for Fast Lock");use.setTextColor(ink);add(use);
+        }
+        boolean[] consumed={false};
+        Runnable accept=()->{
+            if(consumed[0]||busy||isFinishing()||isDestroyed())return;
+            consumed[0]=true;
+            pin.setText("");if(again!=null)again.setText("");
+            getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(pin.getWindowToken(),0);
+            success.run();
+        };
+        button(setup?"Set PIN and continue":action+" with PIN",()->{
+            String value=pin.getText().toString();
+            if(!value.matches("[0-9]{4,64}")||(setup&&!value.equals(again.getText().toString()))){
+                pin.setError("Enter matching PINs of at least 4 digits");return;
+            }
+            char[] code=value.toCharArray();
+            try{
+                if(!validPin(code)){pin.setText("");pin.setError("Incorrect PIN");return;}
+                prefs.edit().putBoolean("fastBio",supported&&use.isChecked()).apply();
+                accept.run();
+            }catch(Exception e){pin.setError("PIN check unavailable");}
+            finally{Arrays.fill(code,'\0');}
+        });
+        if(!setup&&supported&&use.isChecked()){
+            Runnable show=()->{
+                if(isDestroyed()||isFinishing()||consumed[0])return;
+                new BiometricPrompt.Builder(this).setTitle(action).setSubtitle(label)
+                    .setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                    .setNegativeButton("Use PIN",getMainExecutor(),(d,w)->pin.requestFocus()).build()
+                    .authenticate(new CancellationSignal(),getMainExecutor(),new BiometricPrompt.AuthenticationCallback(){
+                        @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result){accept.run();}
+                    });
+            };
+            button(action+" with fingerprint",show);
+            box.post(show);
+        }
+        button("Cancel",this::finish);
+    }
+    private boolean showingPrivate;
+    private boolean awaitingRestore;
+    private void fastHome(){
+        boolean open=prefs.getBoolean(fastKey(),false);
+        showingPrivate=open;
+        if(!open){
+            fastAuth("Unlock folder",()->{
+                SharedPreferences.Editor edit=prefs.edit().putBoolean(fastKey(),true);
+                if(!prefs.getString("tree:"+tree,"").startsWith("Check folder"))edit.putString("tree:"+tree,"Unlocked • "+label);
+                if(edit.commit())fastHome();
+            });
+            return;
+        }
+        page("Fast Lock • unlocked",label+"\nPrivate files stay unlocked inside H Gallery until you lock them. Restore before uninstalling or clearing app data.");
+        button("View photos and videos",this::privateGrid);
+        button("Lock now",()->fastAuth("Lock folder",()->{
+            SharedPreferences.Editor edit=prefs.edit().putBoolean(fastKey(),false);
+            if(!prefs.getString("tree:"+tree,"").startsWith("Check folder"))edit.putString("tree:"+tree,"Fast Lock • "+label);
+            if(edit.commit())finish();else message("Could not save lock state. Check storage.");
+
+        }));
+        button("Restore to original folder",()->{
+            page("Restore files?",label+"\nThis makes your files visible to other apps. Existing files with different contents will not be overwritten. Keep this app installed until verification finishes.");
+            button("Restore and verify",()->{
+                for(UriPermission grant:getContentResolver().getPersistedUriPermissions()){
+                    if(tree.equals(grant.getUri())&&grant.isReadPermission()&&grant.isWritePermission()){transferFast(true);return;}
+                }
+                awaitingRestore=true;requestedId=DocumentsContract.getTreeDocumentId(tree);picker();
+            });
+            button("Cancel",this::fastHome);
+        });
+        button("Return to gallery",this::finish);
+    }
+    @Override protected void onResume(){
+        super.onResume();
+        if(showingPrivate&&!busy&&!prefs.getBoolean(fastKey(),false))finish();
+    }
+    private final java.util.concurrent.ExecutorService previews=java.util.concurrent.Executors.newFixedThreadPool(2);
+    private static boolean movie(File f){
+        String n=f.getName().toLowerCase(Locale.ROOT);
+        return n.matches(".*\\.(mp4|mkv|webm|avi|3gp|m4v|mov|ts|mpeg|mpg)$");
+    }
+    private void display(File file,ImageView view,int limit,TextView caption){
+        view.setTag(file);
+        view.setImageDrawable(null);
+        previews.execute(()->{
+            if(isDestroyed()||isFinishing()||Thread.currentThread().isInterrupted())return;
+            try{
+                android.graphics.Bitmap b;
+                if(movie(file)){
+                    android.media.MediaMetadataRetriever retriever=new android.media.MediaMetadataRetriever();
+                    try{
+                        retriever.setDataSource(file.getPath());
+                        b=Build.VERSION.SDK_INT>=27?retriever.getScaledFrameAtTime(0,2,limit,limit):retriever.getFrameAtTime();
+                    }finally{retriever.release();}
+                }else if(Build.VERSION.SDK_INT>=28){
+                    b=android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(file),(d,info,src)->{
+                        int w=info.getSize().getWidth(),h=info.getSize().getHeight();
+                        double factor=Math.min(1,(double)limit/Math.max(w,h));
+                        d.setTargetSize(Math.max(1,(int)(w*factor)),Math.max(1,(int)(h*factor)));
+                    });
+                }else{
+                    android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();
+                    opts.inJustDecodeBounds=true;opts.inSampleSize=1;
+                    android.graphics.BitmapFactory.decodeFile(file.getPath(),opts);
+                    while(Math.max(opts.outWidth,opts.outHeight)/opts.inSampleSize>limit)opts.inSampleSize*=2;
+                    opts.inJustDecodeBounds=false;
+                    b=android.graphics.BitmapFactory.decodeFile(file.getPath(),opts);
+                }
+                if(b==null)throw new IOException();
+                runOnUiThread(()->{if(file.equals(view.getTag())&&!isDestroyed())view.setImageBitmap(b);});
+            }catch(Exception|OutOfMemoryError error){
+                runOnUiThread(()->{if(file.equals(view.getTag()))caption.setText("No preview • "+file.getName());});
+            }
+        });
+    }
+    private LinearLayout privateScreen(){
+        LinearLayout layout=new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setBackgroundColor(0xff121322);
+        layout.setOnApplyWindowInsetsListener((v,w)->{
+            v.setPadding(w.getSystemWindowInsetLeft(),w.getSystemWindowInsetTop(),w.getSystemWindowInsetRight(),w.getSystemWindowInsetBottom());return w;
+        });
+        setContentView(layout);
+        return layout;
+    }
+    private Button nav(String title,Runnable action){
+        Button b=new Button(this);b.setText(title);b.setTextColor(Color.WHITE);
+        b.setBackgroundColor(0xff2c3054);b.setAllCaps(false);b.setOnClickListener(v->action.run());return b;
+    }
+    private void privateGrid(){
+        page(label,"Loading private files…");
+        new Thread(()->{
+            try{
+                List<String> items=new FastStore(fastRoot(),new Bridge()).paths();
+                runOnUiThread(()->{
+                    if(isDestroyed()||isFinishing()||!prefs.getBoolean(fastKey(),false))return;
+                    LinearLayout layout=privateScreen();
+                    layout.addView(nav("‹  "+label+"  •  "+items.size()+" files  •  Folder options",this::fastHome));
+                    GridView grid=new GridView(this);grid.setNumColumns(3);grid.setHorizontalSpacing(dp(3));grid.setVerticalSpacing(dp(3));
+                    grid.setAdapter(new BaseAdapter(){
+                        public int getCount(){return items.size();}
+                        public Object getItem(int i){return items.get(i);}
+                        public long getItemId(int i){return i;}
+                        public View getView(int i,View old,ViewGroup parent){
+                            FrameLayout cell=(FrameLayout)old;
+                            if(cell==null){
+                                cell=new FrameLayout(FolderLockActivity.this);
+                                cell.setLayoutParams(new AbsListView.LayoutParams(-1,dp(132)));
+                                ImageView image=new ImageView(FolderLockActivity.this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                                cell.addView(image,new FrameLayout.LayoutParams(-1,-1));
+                                TextView caption=new TextView(FolderLockActivity.this);caption.setTextColor(Color.WHITE);caption.setBackgroundColor(0x99000000);
+                                caption.setSingleLine();caption.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+                                cell.addView(caption,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+                            }
+                            File f=new File(fastRoot(),items.get(i));
+                            TextView caption=(TextView)cell.getChildAt(1);
+                            caption.setText((movie(f)?"▶ ":"")+f.getName());
+                            display(f,(ImageView)cell.getChildAt(0),420,caption);
+                            return cell;
+                        }
+                    });
+                    grid.setOnItemClickListener((p,v,i,id)->privateView(items,i));
+                    layout.addView(grid,new LinearLayout.LayoutParams(-1,0,1));
+                });
+            }catch(Exception e){runOnUiThread(()->message("Could not read private files. Keep this installation."));}
+        }).start();
+    }
+    private void privateView(List<String> paths,int index){
+        if(!prefs.getBoolean(fastKey(),false)){finish();return;}
+        File f=new File(fastRoot(),paths.get(index));
+        LinearLayout layout=privateScreen();
+        Button title=nav("‹  "+paths.get(index),this::privateGrid);
+        layout.addView(title);
+        if(movie(f)){
+            VideoView video=new VideoView(this);
+            FrameLayout holder=new FrameLayout(this);
+            holder.addView(video,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+            layout.addView(holder,new LinearLayout.LayoutParams(-1,0,1));
+            video.setMediaController(new MediaController(this));
+            video.setVideoPath(f.getPath());video.start();
+        }else{
+            ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            layout.addView(image,new LinearLayout.LayoutParams(-1,0,1));display(f,image,2560,title);
+        }
+        LinearLayout row=new LinearLayout(this);
+        if(index>0)row.addView(nav("Previous",()->privateView(paths,index-1)),new LinearLayout.LayoutParams(0,-2,1));
+        if(index+1<paths.size())row.addView(nav("Next",()->privateView(paths,index+1)),new LinearLayout.LayoutParams(0,-2,1));
+        layout.addView(row);
     }
 }

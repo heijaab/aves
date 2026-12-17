@@ -78,12 +78,12 @@ class _ManualFoldersState extends State<ManualFolders> with WidgetsBindingObserv
         ListTile(
           leading: const Icon(Icons.folder_special_outlined),
           title: const Text('Folder lock'),
-          subtitle: const Text('Encrypt or recover a folder'),
+          subtitle: const Text('Fast Lock, encrypt or restore a folder'),
           onTap: _open,
         ),
         for (final folder in _folders.entries)
           ListTile(
-            leading: const Icon(Icons.lock_outline),
+            leading: Icon(folder.value.startsWith('Unlocked • ') ? Icons.lock_open : Icons.lock_outline),
             title: Text(folder.value),
             onTap: () => _open(folder.key),
           ),
