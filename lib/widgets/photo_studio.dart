@@ -9,7 +9,7 @@ class const PhotoStudio({super.key, required final String path}) extends Statefu
 }
 
 class _PhotoStudioState extends State<PhotoStudio> {
-  static const _channel = MethodChannel('hgallery/ai');
+  static const _channel = MethodChannel('hgallery/editor');
   static const _tools = ['Brightness','Contrast','Saturation','Warmth','Tint','Fade','Crop left','Crop right','Crop top','Crop bottom'];
   static const _looks = <String,List<double>>{
     'Natural':[0,0,0,0,0,0],
@@ -26,6 +26,71 @@ class _PhotoStudioState extends State<PhotoStudio> {
   var _v = List<double>.filled(12,0);
   int _tool = 0;
   bool _before = false, _saving = false;
+
+  bool _paint = false;
+  double _brush = .08;
+  Color _color = Colors.white;
+  Uint8List? _image;
+  String? _backdrop;
+  final _strokes = <List<double>>[];
+  final _undone = <List<double>>[];
+  final _surface = GlobalKey();
+
+  Future<void> _choose() async {
+    try {
+      final uri = await const MethodChannel('hgallery/background').invokeMethod<String>('pick');
+      if(uri==null || !mounted)return;
+      final bytes=await _channel.invokeMethod<Uint8List>('preview',uri);
+      if(mounted && bytes!=null)setState((){
+        _image=bytes;
+        _backdrop=uri;
+      });
+    } on PlatformException {
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Choose a local image that can be opened.')));
+    }
+  }
+
+  void _mark(Offset local,bool start){
+    final size=_surface.currentContext?.size;
+    if(size==null||size.isEmpty)return;
+    setState((){
+      if(start){
+        _undone.clear();
+        _strokes.add([_brush]);
+      }
+      if(_strokes.isNotEmpty)_strokes.last.addAll([local.dx/size.width,local.dy/size.height]);
+    });
+  }
+
+  Widget _layers(Widget photo) {
+    final layers=Stack(fit:StackFit.loose,children:[
+      Positioned.fill(child:_image==null?ColoredBox(color:_color):Image.memory(_image!,fit:BoxFit.cover,gaplessPlayback:true)),
+      ClipRect(clipBehavior:Clip.antiAliasWithSaveLayer,child:CustomPaint(key:_surface,foregroundPainter:_Erase(_strokes),child:photo)),
+    ]);
+    return Listener(
+      onPointerDown:_paint?(e)=>_mark(e.localPosition,true):null,
+      onPointerMove:_paint?(e)=>_mark(e.localPosition,false):null,
+      child:layers,
+    );
+  }
+
+  Widget _backgroundTools()=>Column(children:[
+    const Text('Brush over the old background to replace it.'),
+    Row(children:[
+      IconButton(tooltip:'Undo stroke',onPressed:_strokes.isEmpty?null:()=>setState(()=>_undone.add(_strokes.removeLast())),icon:const Icon(Icons.undo)),
+      Expanded(child:Slider(min:.005,max:.32,value:_brush,onChanged:(x)=>setState(()=>_brush=x))),
+      IconButton(tooltip:'Redo stroke',onPressed:_undone.isEmpty?null:()=>setState(()=>_strokes.add(_undone.removeLast())),icon:const Icon(Icons.redo)),
+    ]),
+    SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
+      TextButton.icon(onPressed:_choose,icon:const Icon(Icons.photo_library_outlined),label:const Text('Photo')),
+      for(final c in const <Color>[Colors.white,Colors.black,Colors.grey,Colors.blue,Colors.teal,Colors.green,Colors.amber,Colors.pink,Colors.deepPurple])
+        IconButton(onPressed:()=>setState((){_image=null;_backdrop=null;_color=c;}),icon:CircleAvatar(radius:16,backgroundColor:c,child:_image==null&&c==_color?Icon(Icons.check,size:18,color:c.computeLuminance()>.5?Colors.black:Colors.white):null)),
+    ])),
+    Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[
+      TextButton(onPressed:()=>setState((){_strokes.clear();_undone.clear();}),child:const Text('Clear brush')),
+      FilledButton(onPressed:()=>setState(()=>_paint=false),child:const Text('Done')),
+    ]),
+  ]);
 
   void _remember() {
     _history.add([..._v]);
@@ -59,7 +124,7 @@ class _PhotoStudioState extends State<PhotoStudio> {
     setState(() => _saving=true);
     try {
       final result = await _channel.invokeMethod<String>('studio',{
-        'path':widget.path,'matrix':_matrix,'crop':_crop,'turns':_v[10].toInt(),'flip':_v[11]==1,
+        'strokes':_strokes,'color':_color.toARGB32(),'backdrop':_backdrop,'path':widget.path,'matrix':_matrix,'crop':_crop,'turns':_v[10].toInt(),'flip':_v[11]==1,
       });
       if(!mounted)return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Saved a copy to $result')));
@@ -81,7 +146,7 @@ class _PhotoStudioState extends State<PhotoStudio> {
           child:ClipRect(child:Align(
             widthFactor:crop[2],heightFactor:crop[3],
             alignment:Alignment(crop[2]==1?0:2*crop[0]/(1-crop[2])-1,crop[3]==1?0:2*crop[1]/(1-crop[3])-1),
-            child:ColorFiltered(colorFilter:ColorFilter.matrix(_matrix),child:photo),
+            child:_layers(ColorFiltered(colorFilter:ColorFilter.matrix(_matrix),child:photo)),
           )),
         ),
       ),
@@ -93,17 +158,18 @@ class _PhotoStudioState extends State<PhotoStudio> {
     final style=Theme.of(context);
     return Scaffold(
       appBar:AppBar(title:const Text('Photo editor'),actions:[
-        IconButton(tooltip:'Undo',icon:const Icon(Icons.undo),onPressed:_history.isEmpty?null:()=>setState((){
+        if(!_paint)TextButton(onPressed:()=>setState(()=>_paint=true),child:const Text('Background')),
+        if(!_paint)IconButton(tooltip:'Undo',icon:const Icon(Icons.undo),onPressed:_history.isEmpty?null:()=>setState((){
           _redo.add(_v);
           _v=_history.removeLast();
         })),
-        IconButton(tooltip:'Redo',icon:const Icon(Icons.redo),onPressed:_redo.isEmpty?null:()=>setState((){
+        if(!_paint)IconButton(tooltip:'Redo',icon:const Icon(Icons.redo),onPressed:_redo.isEmpty?null:()=>setState((){
           _history.add(_v);
           _v=_redo.removeLast();
         })),
       ]),
       body:SafeArea(child:LayoutBuilder(builder:(context,box){
-        final tools=SingleChildScrollView(child:Column(children:[
+        final tools=SingleChildScrollView(child:_paint?_backgroundTools():Column(children:[
           SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
             for(final look in _looks.entries)
               Padding(padding:const EdgeInsets.symmetric(horizontal:4),child:ActionChip(
@@ -122,20 +188,21 @@ class _PhotoStudioState extends State<PhotoStudio> {
               )),
           ])),
           Wrap(crossAxisAlignment:WrapCrossAlignment.center,children:[
+            IconButton(tooltip:'Change background',onPressed:()=>setState(()=>_paint=true),icon:const Icon(Icons.wallpaper)),
             IconButton(tooltip:'Rotate',onPressed:()=>_change(()=>_v[10]=(_v[10]+1)%4.0),icon:const Icon(Icons.rotate_right)),
             IconButton(tooltip:'Mirror',onPressed:()=>_change(()=>_v[11]=1-_v[11]),icon:const Icon(Icons.flip)),
-            IconButton(tooltip:'Reset',onPressed:()=>_change(()=>_v.fillRange(0,12,0)),icon:const Icon(Icons.restart_alt)),
+            IconButton(tooltip:'Reset',onPressed:()=>_change((){_v.fillRange(0,12,0);_strokes.clear();_undone.clear();}),icon:const Icon(Icons.restart_alt)),
             FilledButton.icon(onPressed:_saving?null:_save,icon:const Icon(Icons.save_outlined),label:Text(_saving?'Saving…':'Save copy')),
           ]),
         ]));
         final preview=Expanded(child:GestureDetector(
           behavior:HitTestBehavior.opaque,
-          onTapDown:(_)=>setState(()=>_before=true),
-          onTapCancel:()=>setState(()=>_before=false),
-          onTapUp:(_)=>setState(()=>_before=false),
+          onTapDown:_paint?null:(_)=>setState(()=>_before=true),
+          onTapCancel:_paint?null:()=>setState(()=>_before=false),
+          onTapUp:_paint?null:(_)=>setState(()=>_before=false),
           child:ColoredBox(color:Colors.black,child:Stack(fit:StackFit.expand,children:[
             Padding(padding:const EdgeInsets.all(8),child:_preview()),
-            Positioned(bottom:8,left:12,child:ColoredBox(color:Colors.black54,child:Padding(
+            if(!_paint)Positioned(bottom:8,left:12,child:ColoredBox(color:Colors.black54,child:Padding(
               padding:const EdgeInsets.all(5),child:Text(_before?'Original':'Hold for original',style:const TextStyle(color:Colors.white,fontSize:12)),
             ))),
           ])),
@@ -145,4 +212,30 @@ class _PhotoStudioState extends State<PhotoStudio> {
       })),
     );
   }
+}
+
+class _Erase extends CustomPainter {
+  final List<List<double>> strokes;
+  _Erase(this.strokes);
+
+  @override
+  void paint(Canvas canvas,Size size){
+    final brush=Paint()
+      ..blendMode=BlendMode.clear
+      ..strokeCap=StrokeCap.round;
+    for(final line in strokes){
+      if(line.length<3)continue;
+      brush.strokeWidth=line.first*size.shortestSide;
+      var last=Offset(line[1]*size.width,line[2]*size.height);
+      canvas.drawCircle(last,brush.strokeWidth/2,brush);
+      for(var i=3;i+1<line.length;i+=2){
+        final point=Offset(line[i]*size.width,line[i+1]*size.height);
+        canvas.drawLine(last,point,brush);
+        last=point;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Erase oldDelegate)=>true;
 }

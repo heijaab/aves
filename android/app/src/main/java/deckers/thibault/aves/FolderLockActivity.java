@@ -217,17 +217,19 @@ public final class FolderLockActivity extends Activity {
         boolean unlock=!sealed.isEmpty();
         if(unlock)prefs.edit().putString("tree:"+tree,plain.isEmpty()?label:"Mixed • "+label).apply();
         else prefs.edit().remove("tree:"+tree).apply();
-        boolean fingerprint=unlock&&strongAuth()&&prefs.contains("bio:"+token());
+        String shared=prefs.getString("lockCredential",null);
+        boolean fingerprint=strongAuth()&&(unlock?prefs.contains("bio:"+token()):
+            shared!=null&&prefs.contains("pinProof")&&prefs.getBoolean("preferBio",false)&&prefs.contains("bio:"+shared));
         page(unlock?"Unlock folder":"Lock folder",label+"  •  "+(unlock?sealed.size():plain.size())+" files\n\n"+
             (unlock?"Files will stay readable until you lock them again.":
              "One gallery PIN for new folders. Use 8+ digits for stronger protection. Includes subfolders. Encryption replaces originals. Keep a backup and remember your PIN. There is no reset. Files added later stay readable."));
-        if(fingerprint)button("Unlock with fingerprint",this::biometric);
+        if(fingerprint)button(unlock?"Unlock with fingerprint":"Lock with fingerprint",this::biometric);
         boolean setup=!unlock&&!prefs.contains("pinProof");
         EditText pin=field(unlock?"Folder PIN":setup?"Set gallery PIN • 4–64 digits":"Confirm gallery PIN");
         EditText confirm=setup?field("Repeat gallery PIN"):null;
         CheckBox bio=new CheckBox(this);
         if(!unlock&&strongAuth()){
-            bio.setText("Enable fingerprint or strong biometrics");bio.setTextColor(ink);
+            bio.setText("Enable fingerprint for locking and unlocking");bio.setTextColor(ink);
             bio.setChecked(prefs.getBoolean("preferBio",false));add(bio);
         }
         Button submit=button(unlock?"Unlock with PIN":"Lock folder",()->{
@@ -248,7 +250,7 @@ public final class FolderLockActivity extends Activity {
             submit.performClick();return true;
         });
         button("Cancel",this::finish);
-        if(fingerprint&&!bioTried)box.post(()->{if(!isFinishing()&&!isDestroyed()&&!busy)biometric();});
+        if(unlock&&fingerprint&&!bioTried)box.post(()->{if(!isFinishing()&&!isDestroyed()&&!busy)biometric();});
         else pin.requestFocus();
     }
     // Check the shared PIN without keeping a plaintext or reversible copy.
@@ -260,7 +262,7 @@ public final class FolderLockActivity extends Activity {
             generator.init(new KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_SIGN)
                 .setDigests(KeyProperties.DIGEST_SHA256).build());
             generator.generateKey();
-            prefs.edit().remove("pinProof").commit();
+            prefs.edit().remove("lockCredential").remove("pinProof").commit();
         }
         Mac check=Mac.getInstance("HmacSHA256");check.init(ks.getKey(alias,null));
         for(char c:pin)check.update((byte)c);
@@ -280,7 +282,7 @@ public final class FolderLockActivity extends Activity {
         Cipher c=Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
         c.init(Cipher.ENCRYPT_MODE,gen.generateKeyPair().getPublic(),oaep());
         String data=Base64.encodeToString(c.doFinal(key),Base64.NO_WRAP);
-        prefs.edit().putString("bio:"+token(),data).commit();
+        if(!prefs.edit().putString("bio:"+token(),data).putString("lockCredential",token()).commit())throw new IOException();
     }
     private javax.crypto.spec.OAEPParameterSpec oaep(){
         return new javax.crypto.spec.OAEPParameterSpec("SHA-256","MGF1",java.security.spec.MGF1ParameterSpec.SHA1,javax.crypto.spec.PSource.PSpecified.DEFAULT);
@@ -289,16 +291,23 @@ public final class FolderLockActivity extends Activity {
     private void biometric(){
         bioTried=true;
         try{
-            String wrapped=prefs.getString("bio:"+token(),"");
+            boolean locking=sealed.isEmpty();
+            String credential=locking?Objects.requireNonNull(prefs.getString("lockCredential",null)):token();
+            String wrapped=prefs.getString("bio:"+credential,"");
             KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);
             Cipher c=Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding");
-            c.init(Cipher.DECRYPT_MODE,ks.getKey("hg."+token(),null),oaep());
-            new BiometricPrompt.Builder(this).setTitle("Unlock folder").setSubtitle(label)
+            c.init(Cipher.DECRYPT_MODE,ks.getKey("hg."+credential,null),oaep());
+            new BiometricPrompt.Builder(this).setTitle(locking?"Lock folder":"Unlock folder").setSubtitle(label)
                 .setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)
                 .setNegativeButton("Use PIN",getMainExecutor(),(d,w)->{}).build()
                 .authenticate(new BiometricPrompt.CryptoObject(c),new CancellationSignal(),getMainExecutor(),new BiometricPrompt.AuthenticationCallback(){
                     @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result){
-                        try{FolderLockActivity.this.run(null,result.getCryptoObject().getCipher().doFinal(Base64.decode(wrapped,0)),false);}
+                        try{
+                            if(isFinishing()||isDestroyed()||busy)return;
+                            byte[] master=result.getCryptoObject().getCipher().doFinal(Base64.decode(wrapped,0));
+                            if(locking)salt=Base64.decode(credential,Base64.NO_WRAP|Base64.URL_SAFE);
+                            FolderLockActivity.this.run(null,master,false);
+                        }
                         catch(Exception e){usePin();}
                     }
                     @Override public void onAuthenticationError(int code,CharSequence msg){usePin();}
@@ -323,10 +332,10 @@ public final class FolderLockActivity extends Activity {
             return c.getString(0);
         }
     }
-    private final java.util.concurrent.ExecutorService verifier=java.util.concurrent.Executors.newFixedThreadPool(2);
+    private final java.util.concurrent.ExecutorService verifier=java.util.concurrent.Executors.newFixedThreadPool(5);
     private void transform(Item item,byte[] key,boolean unlock)throws Exception{
         String name=UUID.randomUUID()+EXT;
-        if(unlock)name=Objects.requireNonNull(item.original);
+
         ContentResolver resolver=getContentResolver();
         Uri temp=Objects.requireNonNull(DocumentsContract.createDocument(resolver,item.parent,"application/octet-stream","."+UUID.randomUUID()+".hgt"));
         boolean committed=false;
@@ -334,7 +343,7 @@ public final class FolderLockActivity extends Activity {
             MessageDigest md=MessageDigest.getInstance("SHA-256");
             try(InputStream in=input(item.uri); OutputStream out=new BufferedOutputStream(Objects.requireNonNull(resolver.openOutputStream(temp,"wt")),65536)){
                 if(unlock){
-                    if(!name.equals(FolderCipher.read(in,new DigestOutputStream(out,md),key,salt)))throw new IOException();
+                    name=FolderCipher.read(in,new DigestOutputStream(out,md),key,salt);
                 }
                 else FolderCipher.write(new DigestInputStream(in,md),out,key,salt,item.name,item.size);
             }
@@ -363,9 +372,17 @@ public final class FolderLockActivity extends Activity {
     }
     @Override protected void onDestroy(){if(!busy)verifier.shutdown();super.onDestroy();}
     @Override public void onBackPressed(){if(!busy)super.onBackPressed();}
-    private int batch(List<Item> items,byte[] key,boolean unlock,boolean headers,
+    private int batch(List<Item> items,byte[] key,boolean unlock,
                       java.util.concurrent.atomic.AtomicInteger completed)throws Exception{
         final int total=items.size();
+        java.util.concurrent.atomic.AtomicInteger active=new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicLong nextReport=new java.util.concurrent.atomic.AtomicLong();
+        Runnable report=()->{
+            if(isDestroyed())return;
+            int count=completed.get();
+            progress.setIndeterminate(false);progress.setProgress(count,false);
+            status.setText(label+"\n"+(unlock?"Unlocking":"Locking")+" • "+active.get()+" active\n"+count+" of "+total+" verified");
+        };
         java.util.concurrent.atomic.AtomicInteger next=new java.util.concurrent.atomic.AtomicInteger();
         java.util.concurrent.atomic.AtomicReference<Exception> failure=new java.util.concurrent.atomic.AtomicReference<>();
         Runnable work=()->{
@@ -375,22 +392,17 @@ public final class FolderLockActivity extends Activity {
                     if(index>=total)return;
                     if(isFinishing()||isDestroyed())throw new IOException();
                     Item item=items.get(index);
-                    if(headers){
-                        try(InputStream in=new BufferedInputStream(Objects.requireNonNull(
-                            getContentResolver().openInputStream(item.uri)),4096)){
-                            item.original=FolderCipher.read(in,null,key,salt);
-                        }
-                    }else transform(item,key,unlock);
+                    int concurrent=active.incrementAndGet();
+                    if(index<5||concurrent==Math.min(total,5)&&completed.get()==0)runOnUiThread(report);
+                    try{transform(item,key,unlock);}
+                    finally{active.decrementAndGet();}
                     int count=completed.incrementAndGet();
-                    if(count==1||count==total||count%Math.max(1,total/100)==0)runOnUiThread(()->{
-                        if(isDestroyed())return;
-                        progress.setIndeterminate(false);progress.setProgress(count,false);
-                        status.setText(label+"\n"+(headers?"Checking headers • ":unlock?"Unlocking • ":"Locking • ")+count+" of "+total);
-                    });
+                    long now=android.os.SystemClock.elapsedRealtime(),due=nextReport.get();
+                    if(count==total||count<=5||count>=total-5||(now>=due&&nextReport.compareAndSet(due,now+120)))runOnUiThread(report);
                 }
             }catch(Exception e){failure.compareAndSet(null,e);}
             catch(Error e){failure.compareAndSet(null,new IOException(e));}
-            finally{if(!headers)FolderCipher.clearBuffers();}
+            finally{FolderCipher.clearBuffers();}
         };
         Thread[] helpers=new Thread[Math.max(0,Math.min(5,total)-1)];
         try{
@@ -429,26 +441,29 @@ public final class FolderLockActivity extends Activity {
             boolean enrolled=false;
             boolean preflight=unlock;
             try{
-                if(!unlock&&!validPin(pin)){
+                if(!unlock&&supplied==null&&!validPin(pin)){
                     preflight=true;
                     throw new AEADBadTagException();
                 }
                 if(key==null)key=FolderCipher.derive(pin,salt);
                 if(useBio)try{enroll(key);enrolled=true;}catch(Exception ignored){}
-                if(unlock)batch(files,key,true,true,new java.util.concurrent.atomic.AtomicInteger());
+                if(unlock)try(InputStream first=new BufferedInputStream(Objects.requireNonNull(
+                    getContentResolver().openInputStream(files.get(0).uri)),8192)){
+                    FolderCipher.read(first,null,key,salt);
+                }
                 preflight=false;
                 if(!prefs.edit().putString(pref,"Processing • "+label).commit())throw new IOException();
+                files.sort((left,right)->Long.compare(right.size,left.size));
                 runOnUiThread(()->{
                     progress.setProgress(0,false);
                     status.setText(label+"\n"+(unlock?"Unlocking":"Locking")+" • "+files.size()+" files");
                 });
-                done=batch(files,key,unlock,false,finished);
+                done=batch(files,key,unlock,finished);
                 if(unlock){
                     sealed.clear();plain.clear();
                     scan(DocumentsContract.getTreeDocumentId(tree),0);
                     if(!sealed.isEmpty())throw new IOException();
-                    prefs.edit().remove(pref).remove("bio:"+token()).commit();
-                    try{KeyStore ks=KeyStore.getInstance("AndroidKeyStore");ks.load(null);ks.deleteEntry("hg."+token());}catch(Exception ignored){}
+                    prefs.edit().remove(pref).commit();
                     result="Unlocked "+done+" files. They stay readable until you manually lock again.";
                 }else{
                     plain.clear();sealed.clear();

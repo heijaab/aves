@@ -15,43 +15,28 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: |
-          bash scripts/hg-models.sh
           javac -encoding UTF-8 -d "$RUNNER_TEMP" android/app/src/main/java/deckers/thibault/aves/FolderCipher.java scripts/FolderCipherCheck.java
           java -cp "$RUNNER_TEMP" deckers.thibault.aves.FolderCipherCheck
           cp flavors/pubspec_libre.lock pubspec.lock
           sed 's/flutter: 3.50.2$/flutter: 3.50.3/' flavors/pubspec_libre.yaml > pubspec.yaml
           ./flutterw pub get
           ./flutterw gen-l10n
-          sed -i '/getByName("release") {/a\            applicationIdSuffix = ".hgallery8"' android/app/build.gradle.kts
+          sed -i '/getByName("release") {/a\            applicationIdSuffix = ".hgallery9"' android/app/build.gradle.kts
           export AVES_STORE_FILE="$RUNNER_TEMP/hazim.jks"
           export AVES_STORE_PASSWORD="$(openssl rand -hex 24)"
           export AVES_KEY_PASSWORD="$AVES_STORE_PASSWORD"
           export AVES_KEY_ALIAS=hazim
           keytool -genkeypair -keystore "$AVES_STORE_FILE" -storepass:env AVES_STORE_PASSWORD -keypass:env AVES_KEY_PASSWORD -alias hazim -keyalg RSA -keysize 3072 -validity 10000 -dname "CN=HAZIM"
           ./flutterw build apk --release --flavor libre -t lib/main_libre.dart --target-platform android-arm64
-          cp build/app/outputs/flutter-apk/*libre*release*.apk H-Gallery-v8-arm64.apk
-          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs H-Gallery-v8-arm64.apk
-          unzip -Z1 H-Gallery-v8-arm64.apk > "$RUNNER_TEMP/contents"
-          for asset in face.onnx vision.onnx text.onnx tokenizer.json mask.onnx detail.onnx; do
-            grep -Fx "assets/hg/$asset" "$RUNNER_TEMP/contents"
-          done
-          grep -Ei 'assets/.*(ocr|face|label|tflite|recognition)' "$RUNNER_TEMP/contents" | head -60 || true
-          "$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)" dump permissions H-Gallery-v8-arm64.apk > "$RUNNER_TEMP/permissions"
+          cp build/app/outputs/flutter-apk/*libre*release*.apk H-Gallery-v9-arm64.apk
+          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" verify --print-certs H-Gallery-v9-arm64.apk
+          unzip -Z1 H-Gallery-v9-arm64.apk > "$RUNNER_TEMP/contents"
+          if grep -Ei '^assets/hg/|[.]onnx$|mlkit-google-ocr' "$RUNNER_TEMP/contents"; then exit 1; fi
+          "$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)" dump permissions H-Gallery-v9-arm64.apk > "$RUNNER_TEMP/permissions"
           if grep -q android.permission.INTERNET "$RUNNER_TEMP/permissions"; then exit 1; fi
           echo "APK offline permission check passed"
       - uses: actions/upload-artifact@v4
         with:
-          name: H-Gallery-v8-arm64
-          path: H-Gallery-v8-arm64.apk
+          name: H-Gallery-v9-arm64
+          path: H-Gallery-v9-arm64.apk
           if-no-files-found: error
-  inference:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - run: |
-          bash scripts/hg-models.sh
-          python -m pip install -q onnxruntime==1.20.0 numpy==1.26.4
-          python scripts/model_check.py

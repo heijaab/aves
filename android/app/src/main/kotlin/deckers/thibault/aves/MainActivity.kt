@@ -132,7 +132,24 @@ open class MainActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
 
         val messenger = flutterEngine.dartExecutor
-        MethodChannel(messenger, "hgallery/ai").setMethodCallHandler(OfflineAI(applicationContext))
+        MethodChannel(messenger, "hgallery/editor").setMethodCallHandler(PhotoRenderer(applicationContext))
+        MethodChannel(messenger, "hgallery/background").setMethodCallHandler { _, result ->
+            if (backgroundReply != null) {
+                result.error("busy", "Picker open", null)
+            } else {
+                backgroundReply = result
+                try {
+                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "image/*"
+                        putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                    }, 47281)
+                } catch (_: Exception) {
+                    backgroundReply = null
+                    result.error("picker", "Cannot open photo picker", null)
+                }
+            }
+        }
         MethodChannel(messenger, "hgallery/folders").setMethodCallHandler { call, result ->
             when (call.method) {
                 "list" -> result.success(getSharedPreferences("manual_folders", 0).all
@@ -360,7 +377,14 @@ open class MainActivity : FlutterFragmentActivity() {
     }
 
     @Deprecated("Deprecated in Java")
+    private var backgroundReply: MethodChannel.Result? = null
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == 47281) {
+            backgroundReply?.success(if (resultCode == Activity.RESULT_OK) data?.data?.toString() else null)
+            backgroundReply = null
+            return
+        }
         Log.i(LOG_TAG, "onActivityResult requestCode=$requestCode resultCode=$resultCode data=$data")
         logExtras(data, "onActivityResult")
         super.onActivityResult(requestCode, resultCode, data)
