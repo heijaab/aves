@@ -387,8 +387,8 @@ public final class OfflineAI implements MethodChannel.MethodCallHandler {
                 }
                 String uri=call.argument("backdrop");
                 if(uri==null){
-                    Number color=call.argument("color");
-                    canvas.drawColor(color.intValue(),PorterDuff.Mode.DST_OVER);
+                    Number backdropColor=call.argument("color");
+                    canvas.drawColor(backdropColor.intValue(),PorterDuff.Mode.DST_OVER);
                 }else{
                     Bitmap bg=background(uri,3072);
                     try{
