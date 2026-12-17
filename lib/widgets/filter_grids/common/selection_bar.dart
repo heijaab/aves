@@ -135,7 +135,7 @@ class _FilterGridSelectionBarContentState<T extends CollectionFilter, CSAD exten
             final locked = paths.contains(filter.album);
             final check = ManualFolders.needsCheck(filter.album);
             return IconButton(
-              tooltip: check ? 'Check folder' : locked ? 'Unlock folder' : 'Lock folder',
+              tooltip: check ? 'Check folder' : ManualFolders.encrypted(filter.album) ? 'Decrypt folder' : locked ? 'Quick unlock' : 'Quick lock • hide with .nomedia',
               icon: Icon(check ? Icons.warning_amber_rounded : locked ? Icons.lock_open : Icons.lock_outline),
               onPressed: () async {
                 selection.browse();

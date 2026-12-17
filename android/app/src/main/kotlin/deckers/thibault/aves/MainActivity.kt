@@ -156,7 +156,9 @@ open class MainActivity : FlutterFragmentActivity() {
                     .filterKeys { it.startsWith("tree:") }.mapKeys { it.key.removePrefix("tree:") })
                 "root" -> result.success(android.os.Environment.getExternalStorageDirectory().absolutePath)
                 "album" -> {
-                    startActivity(Intent(this, FolderLockActivity::class.java).putExtra("album", call.arguments as String))
+                    val path = call.arguments as String
+                    val intent = Intent(this, QuickLockActivity::class.java).putExtra("album", path)
+                    startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
                     result.success(null)
                 }
                 "open" -> {

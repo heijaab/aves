@@ -12,7 +12,14 @@ class const ManualFolders({super.key, final bool compact = false}) extends State
   static final albums = ValueNotifier<Set<String>>({});
   static const _channel = MethodChannel('hgallery/folders');
 
-  static Future<void> openAlbum(String path) => _channel.invokeMethod<void>('album', path);
+  static Map<String, String> _encryption = {};
+
+  static bool encrypted(String path) => _encryption.containsKey(path);
+
+  static Future<void> openAlbum(String path) {
+    final uri = _encryption[path];
+    return uri == null ? _channel.invokeMethod<void>('album', path) : _channel.invokeMethod<void>('open', uri);
+  }
 
   static String? _path(String value, String primary) {
     final segments = Uri.tryParse(value)?.pathSegments;
@@ -61,6 +68,11 @@ class _ManualFoldersState extends State<ManualFolders> with WidgetsBindingObserv
             .map((item) => ManualFolders._path(item.key, primary))
             .nonNulls
             .toSet();
+        ManualFolders._encryption = {
+          for (final item in folders.entries)
+            if (!item.value.startsWith('.nomedia • ') && ManualFolders._path(item.key, primary) != null)
+              ManualFolders._path(item.key, primary)!: item.key,
+        };
         final marked = folders.entries
             .where((item) => item.value.startsWith('.nomedia • '))
             .map((item) => ManualFolders._path(item.key, primary))
@@ -86,16 +98,31 @@ class _ManualFoldersState extends State<ManualFolders> with WidgetsBindingObserv
       mainAxisSize: .min,
       children: [
         ListTile(
-          leading: const Icon(Icons.folder_special_outlined),
-          title: const Text('Folder lock'),
-          subtitle: const Text('Hide with .nomedia or encrypt files'),
+          leading: const Icon(Icons.security),
+          title: const Text('Folder encryption'),
+          subtitle: const Text('Encrypt or decrypt files with AES'),
           onTap: _open,
         ),
-        for (final folder in _folders.entries)
+        for (final folder in _folders.entries.where((item) => !item.value.startsWith('.nomedia • ')))
           ListTile(
-            leading: const Icon(Icons.lock_outline),
+            leading: const Icon(Icons.enhanced_encryption_outlined),
             title: Text(folder.value),
             onTap: () => _open(folder.key),
+          ),
+        const ListTile(
+          leading: Icon(Icons.lock_outline),
+          title: Text('Quick lock'),
+          subtitle: Text('Tap a padlock in Albums to hide with .nomedia. Files stay unencrypted.'),
+        ),
+        for (final folder in _folders.entries.where((item) => item.value.startsWith('.nomedia • ')))
+          ListTile(
+            leading: const Icon(Icons.lock_open),
+            title: Text(folder.value.substring('.nomedia • '.length)),
+            onTap: () async {
+              final primary = await ManualFolders._channel.invokeMethod<String>('root');
+              final path = primary == null ? null : ManualFolders._path(folder.key, primary);
+              if (path != null) await ManualFolders.openAlbum(path);
+            },
           ),
       ],
     );

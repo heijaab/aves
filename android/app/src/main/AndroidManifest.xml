@@ -122,6 +122,10 @@
         android:roundIcon="@drawable/h_gallery"
         android:supportsRtl="true"
         tools:targetApi="33">
+        <activity android:name=".QuickLockActivity"
+            android:exported="false" android:label="@string/h_gallery_label"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
         <activity android:name=".FolderLockActivity" android:label="@string/h_gallery_label" android:windowSoftInputMode="adjustResize" android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
