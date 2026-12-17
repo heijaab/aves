@@ -1,3 +1,4 @@
+import 'package:aves/widgets/offline_studio.dart';
 import 'package:aves/model/filters/container/album_group.dart';
 import 'package:aves/model/filters/covered/stored_album.dart';
 import 'package:aves/model/filters/trash.dart';
@@ -119,6 +120,16 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
     final drawerItems = <Widget>[
       _buildHeader(context),
       _buildHomeLink(),
+      ListTile(
+        leading: const Icon(Icons.auto_awesome),
+        title: const Text('Offline AI'),
+        onTap: () {
+          final navigator = Navigator.of(context);
+          final source = context.read<CollectionSource>();
+          navigator.pop();
+          navigator.push(MaterialPageRoute<void>(builder: (_) => OfflineStudio(source: source)));
+        },
+      ),
       const ManualFolders(),
       ..._buildTypeLinks(),
       _buildAlbumLinks(context),

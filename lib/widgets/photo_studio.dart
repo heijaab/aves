@@ -9,7 +9,7 @@ class const PhotoStudio({super.key, required final String path}) extends Statefu
 }
 
 class _PhotoStudioState extends State<PhotoStudio> {
-  static const _channel = MethodChannel('hgallery/editor');
+  static const _channel = MethodChannel('hgallery/ai');
   static const _tools = ['Brightness','Contrast','Saturation','Warmth','Tint','Fade','Crop left','Crop right','Crop top','Crop bottom'];
   static const _looks = <String,List<double>>{
     'Natural':[0,0,0,0,0,0],
@@ -35,6 +35,25 @@ class _PhotoStudioState extends State<PhotoStudio> {
   final _strokes = <List<double>>[];
   final _undone = <List<double>>[];
   final _surface = GlobalKey();
+
+  Uint8List? _subject;
+  bool _cutting=false;
+
+  Future<void> _automatic() async {
+    if(_subject!=null){
+      setState(()=>_subject=null);
+      return;
+    }
+    setState(()=>_cutting=true);
+    try{
+      final bytes=await _channel.invokeMethod<Uint8List>('foreground',widget.path);
+      if(mounted)setState(()=>_subject=bytes);
+    } on PlatformException {
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Could not isolate the subject. Try brushing the background.')));
+    } finally {
+      if(mounted)setState(()=>_cutting=false);
+    }
+  }
 
   Future<void> _choose() async {
     try {
@@ -77,7 +96,8 @@ class _PhotoStudioState extends State<PhotoStudio> {
   }
 
   Widget _backgroundTools()=>Column(children:[
-    const Text('Brush over the old background to replace it.'),
+    TextButton.icon(onPressed:_cutting?null:_automatic,icon:const Icon(Icons.auto_awesome),label:Text(_cutting?'Finding subject…':_subject==null?'Auto cutout':'Remove cutout')),
+    const Text('Pick a photo or colour. Brush to erase more.'),
     Row(children:[
       IconButton(tooltip:'Undo stroke',onPressed:_strokes.isEmpty?null:()=>setState(()=>_undone.add(_strokes.removeLast())),icon:const Icon(Icons.undo)),
       Expanded(child:Slider(min:.005,max:.32,value:_brush,onChanged:(x)=>setState(()=>_brush=x))),
@@ -90,7 +110,7 @@ class _PhotoStudioState extends State<PhotoStudio> {
     ])),
     Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[
       TextButton(onPressed:()=>setState((){_strokes.clear();_undone.clear();}),child:const Text('Clear brush')),
-      FilledButton(onPressed:()=>setState(()=>_paint=false),child:const Text('Done')),
+      FilledButton(onPressed:_cutting?null:()=>setState(()=>_paint=false),child:const Text('Done')),
     ]),
   ]);
 
@@ -126,7 +146,7 @@ class _PhotoStudioState extends State<PhotoStudio> {
     setState(() => _saving=true);
     try {
       final result = await _channel.invokeMethod<String>('studio',{
-        'strokes':_strokes,'color':_color.toARGB32(),'backdrop':_backdrop,'path':widget.path,'matrix':_matrix,'crop':_crop,'turns':_v[10].toInt(),'flip':_v[11]==1,
+        'auto':_subject!=null,'strokes':_strokes,'color':_color.toARGB32(),'backdrop':_backdrop,'path':widget.path,'matrix':_matrix,'crop':_crop,'turns':_v[10].toInt(),'flip':_v[11]==1,
       });
       if(!mounted)return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('Saved a copy to $result')));
@@ -148,7 +168,7 @@ class _PhotoStudioState extends State<PhotoStudio> {
           child:ClipRect(child:Align(
             widthFactor:crop[2],heightFactor:crop[3],
             alignment:Alignment(crop[2]==1?0:2*crop[0]/(1-crop[2])-1,crop[3]==1?0:2*crop[1]/(1-crop[3])-1),
-            child:_layers(ColorFiltered(colorFilter:ColorFilter.matrix(_matrix),child:photo)),
+            child:_layers(ColorFiltered(colorFilter:ColorFilter.matrix(_matrix),child:_subject==null?photo:Image.memory(_subject!))),
           )),
         ),
       ),
@@ -193,7 +213,7 @@ class _PhotoStudioState extends State<PhotoStudio> {
             IconButton(tooltip:'Change background',onPressed:()=>setState(()=>_paint=true),icon:const Icon(Icons.wallpaper)),
             IconButton(tooltip:'Rotate',onPressed:()=>_change(()=>_v[10]=(_v[10]+1)%4.0),icon:const Icon(Icons.rotate_right)),
             IconButton(tooltip:'Mirror',onPressed:()=>_change(()=>_v[11]=1-_v[11]),icon:const Icon(Icons.flip)),
-            IconButton(tooltip:'Reset',onPressed:()=>_change((){_v.fillRange(0,12,0);_strokes.clear();_undone.clear();}),icon:const Icon(Icons.restart_alt)),
+            IconButton(tooltip:'Reset',onPressed:()=>_change((){_v.fillRange(0,12,0);_subject=null;_strokes.clear();_undone.clear();}),icon:const Icon(Icons.restart_alt)),
             FilledButton.icon(onPressed:_saving?null:_save,icon:const Icon(Icons.save_outlined),label:Text(_saving?'Saving…':'Save copy')),
           ]),
         ]));

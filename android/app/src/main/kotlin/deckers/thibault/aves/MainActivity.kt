@@ -132,7 +132,7 @@ open class MainActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
 
         val messenger = flutterEngine.dartExecutor
-        MethodChannel(messenger, "hgallery/editor").setMethodCallHandler(PhotoRenderer(applicationContext))
+        MethodChannel(messenger, "hgallery/ai").setMethodCallHandler(OfflineAI(applicationContext))
         MethodChannel(messenger, "hgallery/background").setMethodCallHandler { _, result ->
             if (backgroundReply != null) {
                 result.error("busy", "Picker open", null)

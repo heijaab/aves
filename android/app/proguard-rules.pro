@@ -11,5 +11,9 @@
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn javax.annotation.**
 
+-keep class ai.onnxruntime.** { *; }
 
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.firebase.components.** { *; }
+-keep class deckers.thibault.aves.OfflineAI { *; }
 -keepattributes SourceFile,LineNumberTable
