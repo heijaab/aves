@@ -56,7 +56,12 @@ class MediaStoreSource extends CollectionSource {
       _loadEntries(
         analysisController: analysisController,
         loadTopEntriesFirst: loadTopEntriesFirst,
-      ),
+      ).whenComplete(() {
+        if (albumPreview.isNotEmpty) {
+          albumPreview.clear();
+          notifyAlbumsChanged();
+        }
+      }),
     );
   }
 
@@ -155,8 +160,8 @@ class MediaStoreSource extends CollectionSource {
     final Set<AvesEntry> topEntries = {};
     final preview = _firstLoad && (_targetScope?.isEmpty ?? true) && _canAnalyze;
     _firstLoad = false;
-    if (preview) await _restorePreview();
-    if (loadTopEntriesFirst && albumPreview.isEmpty) {
+    if (preview && !loadTopEntriesFirst) await _restorePreview();
+    if (loadTopEntriesFirst) {
       final topIds = settings.topEntryIds?.toSet();
       if (topIds != null) {
         debugPrint('$runtimeType load ${stopwatch.elapsed} load ${topIds.length} top entries');
@@ -325,7 +330,7 @@ class MediaStoreSource extends CollectionSource {
               // not only visible entries, as hidden and vault items may be analyzed
               analysisEntries = allEntries.where((entry) => analysisIds.contains(entry.id)).toSet();
             }
-            if ((_targetScope?.isEmpty ?? true)) unawaited(_savePreview());
+            if (_targetScope?.isEmpty ?? true) unawaited(_savePreview());
             await analyze(analysisController, entries: analysisEntries);
 
             // the home page may not reflect the current derived filters

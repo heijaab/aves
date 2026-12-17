@@ -157,7 +157,7 @@ class _FilterNavigationPageState<T extends CollectionFilter, CSAD extends ChipSe
               newFilters: widget.newFilters ?? {},
               sortFactor: widget.sortFactor,
               showHeaders: widget.showHeaders,
-              selectable: true,
+              selectable: widget.source.albumPreview.isEmpty,
               emptyBuilder: () => ValueListenableBuilder<SourceState>(
                 valueListenable: widget.source.stateNotifier,
                 builder: (context, sourceState, child) {
@@ -177,7 +177,7 @@ class _FilterNavigationPageState<T extends CollectionFilter, CSAD extends ChipSe
                     await ManualFolders.openAlbum(filter.album);
                     return;
                   }
-                  if (filter is StoredAlbumFilter && ManualFolders.recent.value.contains(filter.album) &&
+                  if (filter is StoredAlbumFilter && !widget.source.albumPreview.containsKey(filter.album) && ManualFolders.recent.value.contains(filter.album) &&
                       !context.read<CollectionSource>().visibleEntries.any((entry) => entry.directory == filter.album)) {
                     await ManualFolders.preview(filter.album);
                     return;

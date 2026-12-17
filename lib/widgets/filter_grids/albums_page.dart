@@ -72,9 +72,7 @@ class AlbumListPage extends StatelessWidget {
                         return StreamBuilder<Set<CollectionFilter>?>(
                           // to update sections by tier
                           stream: covers.packageChangeStream,
-                          builder: (context, _) => IgnorePointer(
-                            ignoring: source.albumPreview.isNotEmpty,
-                            child: FilterNavigationPage<AlbumBaseFilter, AlbumChipSetActionDelegate>(
+                          builder: (context, _) => FilterNavigationPage<AlbumBaseFilter, AlbumChipSetActionDelegate>(
                             source: source,
                             title: context.l10n.albumPageTitle,
                             sortFactor: settings.albumSortFactor,
@@ -85,7 +83,6 @@ class AlbumListPage extends StatelessWidget {
                             emptyBuilder: () => EmptyContent(
                               icon: AIcons.album,
                               text: context.l10n.albumEmpty,
-                            ),
                             ),
                           ),
                         );
