@@ -319,12 +319,20 @@ public final class FolderLockActivity extends Activity {
     private InputStream input(Uri uri)throws Exception{
         return new BufferedInputStream(Objects.requireNonNull(getContentResolver().openInputStream(uri)),8192);
     }
+    private static final int FILE_WORKERS=2;
+    private static final ThreadLocal<byte[]> hashScratch=ThreadLocal.withInitial(()->new byte[256*1024]);
     private byte[] hash(Uri uri)throws Exception{
         MessageDigest md=MessageDigest.getInstance("SHA-256");
-        try(InputStream in=input(uri)){
-            byte[] b=new byte[65536]; int n;
-            while((n=in.read(b))!=-1)md.update(b,0,n);
-        }return md.digest();
+        byte[] b=hashScratch.get();
+        int used=0;
+        try(InputStream in=Objects.requireNonNull(getContentResolver().openInputStream(uri))){
+            int n;
+            while((n=in.read(b))!=-1){
+                used=Math.max(used,n);
+                md.update(b,0,n);
+            }
+            return md.digest();
+        }finally{Arrays.fill(b,0,used,(byte)0);}
     }
     private String nameOf(Uri u)throws Exception{
         try(android.database.Cursor c=getContentResolver().query(u,new String[]{Document.COLUMN_DISPLAY_NAME},null,null,null)){
@@ -354,7 +362,7 @@ public final class FolderLockActivity extends Activity {
         }
         return MessageDigest.isEqual(expected,hash(item.uri));
     }
-    private final java.util.concurrent.ExecutorService verifier=java.util.concurrent.Executors.newFixedThreadPool(2);
+    private final java.util.concurrent.ExecutorService verifier=java.util.concurrent.Executors.newFixedThreadPool(FILE_WORKERS);
     private void transform(Item item,byte[] key,boolean unlock)throws Exception{
         String name=UUID.randomUUID()+EXT;
 
@@ -404,7 +412,7 @@ public final class FolderLockActivity extends Activity {
     @Override public void onBackPressed(){if(!busy)super.onBackPressed();}
     private int batch(List<Item> items,byte[] key,boolean unlock,
                       java.util.concurrent.atomic.AtomicInteger completed)throws Exception{
-        final int total=items.size();
+        final int total=items.size(),workers=Math.min(FILE_WORKERS,total);
         java.util.concurrent.atomic.AtomicInteger active=new java.util.concurrent.atomic.AtomicInteger();
         java.util.concurrent.atomic.AtomicLong nextReport=new java.util.concurrent.atomic.AtomicLong();
         Runnable report=()->{
@@ -423,18 +431,18 @@ public final class FolderLockActivity extends Activity {
                     if(isFinishing()||isDestroyed())throw new IOException();
                     Item item=items.get(index);
                     int concurrent=active.incrementAndGet();
-                    if(index<5||concurrent==Math.min(total,5)&&completed.get()==0)runOnUiThread(report);
+                    if(index<workers||concurrent==workers&&completed.get()==0)runOnUiThread(report);
                     try{transform(item,key,unlock);}
                     finally{active.decrementAndGet();}
                     int count=completed.incrementAndGet();
                     long now=android.os.SystemClock.elapsedRealtime(),due=nextReport.get();
-                    if(count==total||count<=5||count>=total-5||(now>=due&&nextReport.compareAndSet(due,now+120)))runOnUiThread(report);
+                    if(count==total||count<=workers||count>=total-workers||(now>=due&&nextReport.compareAndSet(due,now+120)))runOnUiThread(report);
                 }
             }catch(Exception e){failure.compareAndSet(null,e);}
             catch(Error e){failure.compareAndSet(null,new IOException(e));}
-            finally{FolderCipher.clearBuffers();}
+            finally{FolderCipher.clearBuffers();hashScratch.remove();}
         };
-        Thread[] helpers=new Thread[Math.max(0,Math.min(5,total)-1)];
+        Thread[] helpers=new Thread[Math.max(0,workers-1)];
         try{
             for(int i=0;i<helpers.length;i++){
                 helpers[i]=new Thread(work,"HGallery-"+i);
@@ -455,7 +463,7 @@ public final class FolderLockActivity extends Activity {
         busy=true;
         boolean unlock=!sealed.isEmpty();
         List<Item> files=unlock?sealed:plain;
-        page(unlock?"Unlocking folder":"Locking folder",label+"\nPreparing key • up to 5 files at once");
+        page(unlock?"Unlocking folder":"Locking folder",label+"\nPreparing key • up to "+FILE_WORKERS+" files at once");
         progress=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         progress.setMax(files.size());progress.setIndeterminate(true);
         progress.setProgressTintList(android.content.res.ColorStateList.valueOf(accent));
