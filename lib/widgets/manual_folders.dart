@@ -1,3 +1,4 @@
+import 'package:aves/model/source/collection_source.dart';
 import 'package:flutter/foundation.dart' as foundation;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,6 +18,28 @@ class const ManualFolders({super.key, final bool compact = false}) extends State
   static Map<String, String> _encryption = {};
 
   static bool encrypted(String path) => _encryption.containsKey(path);
+
+  static bool _checking = false;
+  static Future<void> refresh(BuildContext context, CollectionSource source) async {
+    if (_checking) return;
+    _checking = true;
+    try {
+      _changes.value++;
+      final found = await _channel.invokeMethod<int>('refresh', {
+        'ids': source.allEntries.map((entry) => entry.contentId).nonNulls.toList(),
+        'visible': source.visibleEntries.map((entry) => entry.directory).nonNulls.toSet().toList(),
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 450));
+      _changes.value++;
+      if (context.mounted && (found ?? 0) > 0) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text('Updating $found media items')));
+      }
+    } on PlatformException catch (e) {
+      if (context.mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(e.message ?? 'Check media access')));
+    } finally {
+      _checking = false;
+    }
+  }
 
   static final _changes = ValueNotifier<int>(0);
   static Future<void> openAlbum(String path) async {

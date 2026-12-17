@@ -157,6 +157,8 @@ open class MainActivity : FlutterFragmentActivity() {
                 "list" -> result.success(getSharedPreferences("manual_folders", 0).all
                     .filterKeys { it.startsWith("tree:") }.mapKeys { it.key.removePrefix("tree:") })
                 "root" -> result.success(android.os.Environment.getExternalStorageDirectory().absolutePath)
+                "refresh" -> recovery.refresh(call.argument<List<Number>>("ids").orEmpty(),
+                    call.argument<List<String>>("visible").orEmpty(), result)
                 "recent" -> result.success(getSharedPreferences("manual_folders", 0).all.keys
                     .filter { it.startsWith("recentAlbum:") }.map { it.removePrefix("recentAlbum:") })
                 "previewAlbum" -> {

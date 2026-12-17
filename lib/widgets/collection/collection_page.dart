@@ -1,3 +1,4 @@
+import 'package:aves/widgets/manual_folders.dart';
 import 'dart:async';
 
 import 'package:aves/app_mode.dart';
@@ -189,10 +190,13 @@ class _CollectionPageState extends State<CollectionPage> {
                 start: !settings.useTvLayout,
                 top: false,
                 bottom: false,
-                child: const CollectionGrid(
-                  // key is expected by test driver
-                  key: Key('collection-grid'),
-                  settingsRouteKey: CollectionPage.routeName,
+                child: RefreshIndicator(
+                  onRefresh: () => ManualFolders.refresh(context, widget.source),
+                  notificationPredicate: (event) => event.metrics.axis == Axis.vertical,
+                  child: const CollectionGrid(
+                    key: Key('collection-grid'),
+                    settingsRouteKey: CollectionPage.routeName,
+                  ),
                 ),
               ),
             ),

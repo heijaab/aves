@@ -572,7 +572,7 @@ class _CollectionScrollViewState extends State<_CollectionScrollView> with Widge
       // workaround to prevent scrolling the app bar away
       // when there is no content and we use `SliverFillRemaining`
       physics: collection.isEmpty
-          ? const NeverScrollableScrollPhysics()
+          ? const AlwaysScrollableScrollPhysics()
           : SloppyScrollPhysics(
               gestureSettings: MediaQuery.gestureSettingsOf(context),
               parent: const AlwaysScrollableScrollPhysics(),

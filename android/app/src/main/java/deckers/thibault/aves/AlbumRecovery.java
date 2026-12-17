@@ -105,6 +105,40 @@ public final class AlbumRecovery {
             }finally{host.runOnUiThread(done);}
         });
     }
+    public void refresh(List<Number> known,List<String> visible,io.flutter.plugin.common.MethodChannel.Result reply){
+        viewers.execute(()->{
+            try{
+                Set<Long> ids=new HashSet<>();
+                for(Number id:known)ids.add(id.longValue());
+                Set<String> present=new HashSet<>(visible);
+                List<Uri> retry=new ArrayList<>();
+                for(Map.Entry<String,?> entry:prefs.getAll().entrySet()){
+                    if(!entry.getKey().startsWith("recentAlbum:"))continue;
+                    String root=entry.getKey().substring("recentAlbum:".length());
+                    if(!present.contains(root)&&!blocked(root))retry.add(Uri.parse((String)entry.getValue()));
+                }
+                for(Uri uri:retry)start(uri,false,true,()->{});
+                int total=0;
+                for(Uri base:new Uri[]{android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                        android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI}){
+                    try(Cursor c=host.getContentResolver().query(base,new String[]{"_id"},null,null,null)){
+                        if(c==null)continue;
+                        while(c.moveToNext()){
+                            long id=c.getLong(0);
+                            if(ids.add(id)){
+                                indexed.accept(ContentUris.withAppendedId(base,id).toString());
+                                total++;
+                            }
+                        }
+                    }
+                }
+                final int found=total;
+                host.runOnUiThread(()->reply.success(found));
+            }catch(Exception e){
+                host.runOnUiThread(()->reply.error("refresh","Check photo and video access",null));
+            }
+        });
+    }
     private void rescan(String root,List<Media> items)throws Exception{
         for(int start=0;start<items.size();start+=100){
             if(blocked(root)||Thread.currentThread().isInterrupted())return;

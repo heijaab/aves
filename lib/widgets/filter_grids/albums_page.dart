@@ -39,7 +39,10 @@ class AlbumListPage extends StatelessWidget {
     return Column(
       children: [
         const ManualFolders(compact: true),
-        Expanded(child: MultiProvider(
+        Expanded(child: RefreshIndicator(
+          onRefresh: () => ManualFolders.refresh(context, context.read<CollectionSource>()),
+          notificationPredicate: (event) => event.metrics.axis == Axis.vertical,
+          child: MultiProvider(
       providers: [
         ChangeNotifierProvider<FilterGrouping>.value(value: albumGrouping),
         FilterGroupProvider(initialValue: initialGroup),
@@ -92,7 +95,7 @@ class AlbumListPage extends StatelessWidget {
           );
         },
       ),
-        )),
+        ))),
       ],
     );
   }

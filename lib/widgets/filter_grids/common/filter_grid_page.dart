@@ -693,7 +693,9 @@ class const _FilterScrollView<T extends CollectionFilter>({
           // workaround to prevent scrolling the app bar away
           // when there is no content and we use `SliverFillRemaining`
           physics: isEmpty
-              ? const NeverScrollableScrollPhysics()
+              ? (context.findAncestorWidgetOfExactType<RefreshIndicator>() == null
+                  ? const NeverScrollableScrollPhysics()
+                  : const AlwaysScrollableScrollPhysics())
               : SloppyScrollPhysics(
                   gestureSettings: MediaQuery.gestureSettingsOf(context),
                   parent: const AlwaysScrollableScrollPhysics(),
