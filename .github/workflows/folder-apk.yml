@@ -35,7 +35,9 @@ jobs:
           echo "AI package exclusion check passed"
           "$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)" dump permissions H-Gallery-v20-arm64.apk > "$RUNNER_TEMP/permissions"
           if ! grep -q android.permission.INTERNET "$RUNNER_TEMP/permissions"; then exit 1; fi
+          grep -q android.permission.CHANGE_WIFI_MULTICAST_STATE "$RUNNER_TEMP/permissions"
           echo "H Share network permission check passed"
+          sha256sum H-Gallery-v20-arm64.apk
       - uses: actions/upload-artifact@v4
         with:
           name: H-Gallery-v20-arm64
