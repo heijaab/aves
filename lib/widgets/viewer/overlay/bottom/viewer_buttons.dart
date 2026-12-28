@@ -279,7 +279,7 @@ class _ViewerButtonRowContentState extends State<ViewerButtonRowContent> {
                               PopupMenuItem<EntryAction>(
                                 key: const Key('viewer-h-share'),
                                 onTap: () => HShare.open([shareEntry]),
-                                child: MenuRow(text: 'H Share', icon: const Icon(Icons.wifi_tethering)),
+                                child: const MenuRow(text: 'H Share', icon: Icon(Icons.wifi_tethering)),
                               ),
                             ...topLevelActions.map((action) => _buildPopupMenuItem(context, action, videoController)),
                             if (exportActions.isNotEmpty)
