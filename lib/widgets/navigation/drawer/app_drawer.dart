@@ -15,6 +15,7 @@ import 'package:aves/utils/android_file_utils.dart';
 import 'package:aves/utils/file_utils.dart';
 import 'package:aves/widgets/about/about_mobile_page.dart';
 import 'package:aves/widgets/about/about_page.dart';
+import 'package:aves/widgets/h_share.dart';
 import 'package:aves/widgets/manual_folders.dart';
 import 'package:aves/widgets/collection/collection_page.dart';
 import 'package:aves/widgets/common/basic/text/outlined.dart';
@@ -118,6 +119,14 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final drawerItems = <Widget>[
       _buildHeader(context),
+      ListTile(
+        leading: const Icon(Icons.wifi_tethering),
+        title: const Text('H Share'),
+        onTap: () {
+          Navigator.of(context).pop();
+          HShare.open();
+        },
+      ),
       _buildHomeLink(),
       const ManualFolders(),
       ..._buildTypeLinks(),

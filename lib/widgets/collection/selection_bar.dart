@@ -21,6 +21,7 @@ import 'package:aves/widgets/common/basic/popup/container.dart';
 import 'package:aves/widgets/common/basic/popup/expansion_panel.dart';
 import 'package:aves/widgets/common/basic/popup/menu_row.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
+import 'package:aves/widgets/h_share.dart';
 import 'package:aves_model/aves_model.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/scheduler.dart';
@@ -114,11 +115,12 @@ class _CollectionSelectionBarContentState extends State<CollectionSelectionBarCo
     required bool Function(EntrySetAction action) isVisible,
     required bool Function(EntrySetAction action) canApply,
   }) {
+    final showShare = !isTrash && appMode == AppMode.main;
     int? quickActionMaxCount;
     if (maxWidth.isFinite) {
       final iconButtonWidth = CollectionAppBar.iconButtonWidth(context);
       final availableCount = ((maxWidth - _mobileActionRowPadding * 2 + _mobileActionIntraPadding) / (iconButtonWidth + _mobileActionIntraPadding)).floor();
-      quickActionMaxCount = availableCount - 1;
+      quickActionMaxCount = availableCount - (showShare ? 2 : 1);
     }
 
     final preferredQuickActions = isTrash ? CollectionAppBar.trashSelectionQuickActions : settings.collectionSelectionQuickActions;
@@ -191,7 +193,7 @@ class _CollectionSelectionBarContentState extends State<CollectionSelectionBarCo
       popUpAnimationStyle: animations.popUpAnimationStyle,
     );
 
-    final buttons = [
+    final buttons = <Widget>[
       ...displayedQuickActions.map((action) {
         return _buildButtonIcon(
           context,
@@ -203,6 +205,13 @@ class _CollectionSelectionBarContentState extends State<CollectionSelectionBarCo
       if (!isTrash) overflowButton,
     ];
 
+    if (showShare) {
+      buttons.insert(displayedQuickActions.isEmpty ? 0 : 1, IconButton(
+        icon: const Icon(Icons.wifi_tethering),
+        tooltip: 'H Share',
+        onPressed: hasSelection ? () => HShare.open(_getExpandedSelectedItems(selection)) : null,
+      ));
+    }
     final durations = context.watch<DurationsData>();
     final buttonCount = buttons.length;
     return [

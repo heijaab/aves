@@ -132,6 +132,21 @@ open class MainActivity : FlutterFragmentActivity() {
         super.configureFlutterEngine(flutterEngine)
 
         val messenger = flutterEngine.dartExecutor
+        MethodChannel(messenger, "hgallery/share").setMethodCallHandler { call, result ->
+            val items = call.arguments<List<String>>().orEmpty()
+            val message = when {
+                Build.VERSION.SDK_INT < 29 -> "H Share requires Android 10 or later"
+                items.size > 20000 -> "Select up to 20,000 files"
+                items.any { !it.startsWith("content://media/") } -> "Select local gallery media only"
+                else -> null
+            }
+            if (message != null) {
+                android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
+            } else {
+                hfiles.hshare.ShareActivity.launch(this, items)
+            }
+            result.success(null)
+        }
         MethodChannel(messenger, "hgallery/editor").setMethodCallHandler(PhotoRenderer(applicationContext))
         MethodChannel(messenger, "hgallery/background").setMethodCallHandler { _, result ->
             if (backgroundReply != null) {
