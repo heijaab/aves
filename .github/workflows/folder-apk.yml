@@ -37,6 +37,7 @@ jobs:
           if ! grep -q android.permission.INTERNET "$RUNNER_TEMP/permissions"; then exit 1; fi
           grep -q android.permission.CHANGE_WIFI_MULTICAST_STATE "$RUNNER_TEMP/permissions"
           echo "H Share network permission check passed"
+          unzip -tq H-Gallery-v20-arm64.apk
           sha256sum H-Gallery-v20-arm64.apk
       - uses: actions/upload-artifact@v4
         with:
