@@ -138,7 +138,16 @@ final class Dashboard {
         identity.addView(status);
         grow(banner,identity);
         portrait=new FrameLayout(s.host);
-        identify(s.settings.getString("avatar_id",null));
+        // The discovery fingerprint is unavailable on first launch without Wi-Fi.
+        String cached=s.settings.getString("avatar_id",null);
+        if(cached!=null&&cached.matches("(?i)[a-f0-9]{64}")) {
+            identify(cached);
+        } else {
+            String seed=UUID.nameUUIDFromBytes(s.deviceName.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                .toString().replace("-","");
+            String preview=seed+new StringBuilder(seed).reverse();
+            portrait.addView(new Avatar(s.host,s.deviceName,preview),new FrameLayout.LayoutParams(-1,-1));
+        }
         banner.addView(portrait,dp(68),dp(68));
         add(banner,8);
         transfer=row();

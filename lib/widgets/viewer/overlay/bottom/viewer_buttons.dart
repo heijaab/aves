@@ -24,6 +24,7 @@ import 'package:aves/widgets/common/basic/popup/menu_row.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
 import 'package:aves/widgets/common/identity/buttons/captioned_button.dart';
 import 'package:aves/widgets/common/identity/buttons/overlay_button.dart';
+import 'package:aves/widgets/h_share.dart';
 import 'package:aves/widgets/settings/settings_search_page_route.dart';
 import 'package:aves/widgets/viewer/action/entry_action_delegate.dart';
 import 'package:aves/widgets/viewer/controls/notifications.dart';
@@ -246,7 +247,10 @@ class _ViewerButtonRowContentState extends State<ViewerButtonRowContent> {
     final exportActions = widget.exportActions;
     final videoActions = widget.videoActions;
 
-    final hasOverflowMenu = showOrientationActions || topLevelActions.isNotEmpty || exportActions.isNotEmpty || videoActions.isNotEmpty;
+    final shareEntry = favouriteTargetEntry;
+    final showHShare = appMode == AppMode.main && !availability.isLocked && !shareEntry.trashed &&
+        shareEntry.uri.startsWith('content://media/') && isVisible(EntryAction.share) && actionDelegate.canApply(EntryAction.share);
+    final hasOverflowMenu = showHShare || showOrientationActions || topLevelActions.isNotEmpty || exportActions.isNotEmpty || videoActions.isNotEmpty;
     final animations = context.select<Settings, AccessibilityAnimations>((v) => v.accessibilityAnimations);
     return Selector<VideoConductor, AvesVideoController?>(
       selector: (context, vc) => vc.getController(pageEntry),
@@ -271,6 +275,12 @@ class _ViewerButtonRowContentState extends State<ViewerButtonRowContent> {
                           final exportExternalActions = exportActions.where(EntryActions.exportExternal.contains).toList();
                           return [
                             if (showOrientationActions) _buildRotateAndFlipMenuItems(context),
+                            if (showHShare)
+                              PopupMenuItem<EntryAction>(
+                                key: const Key('viewer-h-share'),
+                                onTap: () => HShare.open([shareEntry]),
+                                child: MenuRow(text: 'H Share', icon: const Icon(Icons.wifi_tethering)),
+                              ),
                             ...topLevelActions.map((action) => _buildPopupMenuItem(context, action, videoController)),
                             if (exportActions.isNotEmpty)
                               PopupMenuExpansionPanel<EntryAction>(
