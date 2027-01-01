@@ -2,6 +2,8 @@ import 'package:aves/widgets/manual_folders.dart';
 import 'package:aves/model/filters/covered/stored_album.dart';
 import 'package:aves/model/filters/filters.dart';
 import 'package:aves/model/settings/settings.dart';
+import 'package:aves/model/settings/gallery_theme.dart';
+import 'package:provider/provider.dart';
 import 'package:aves/model/vaults/vaults.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
 import 'package:aves/widgets/common/grid/scaling.dart';
@@ -163,6 +165,15 @@ class FilterTile<T extends CollectionFilter> extends StatelessWidget {
             // as of Flutter v2.8.1, `InkWell` does not use `BorderRadiusGeometry`
             borderRadius: context.isRtl ? const BorderRadius.only(topRight: radius, bottomRight: radius) : const BorderRadius.only(topLeft: radius, bottomLeft: radius),
             onTap: () => _onTap(filter),
+            child: child,
+          );
+        }
+        final preset = filter is AlbumBaseFilter ? context.select<Settings, GalleryThemePreset?>((s) => s.galleryTheme) : null;
+        if (preset != null) {
+          child = Material(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(preset.radius),
+            clipBehavior: Clip.antiAlias,
             child: child,
           );
         }

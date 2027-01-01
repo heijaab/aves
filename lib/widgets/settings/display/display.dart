@@ -1,4 +1,6 @@
 import 'package:aves/model/settings/modules/display.dart';
+import 'package:aves/model/settings/gallery_theme.dart';
+import 'package:aves/widgets/filter_grids/albums_page.dart';
 import 'dart:async';
 
 import 'package:aves/model/device.dart';
@@ -179,35 +181,72 @@ class GalleryPaletteTile extends SettingsTile {
   List<String> get settingKeys => [SettingKeys.galleryAccentKey, SettingKeys.enableDynamicColorKey];
 
   @override
-  String title(BuildContext context) => 'Colour theme';
+  String title(BuildContext context) => 'Gallery theme';
 
   @override
   Widget build(BuildContext context) {
     final selected = context.select<Settings, String>((s) => s.enableDynamicColor && device.isDynamicColorAvailable ? '' : s.galleryAccent);
-    return Column(
-      crossAxisAlignment: .start,
-      children: [
-        ListTile(title: Text(title(context)), subtitle: Text(selected.isEmpty ? 'System colours' : selected)),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
+    Widget option(String name, GalleryThemePreset? preset) {
+      final accent = Color(preset?.accent ?? DisplaySettings.accents[name] ?? 0xff536dfe);
+      final surface = Color(preset?.surface ?? 0xfff5f5f5);
+      return ListTile(
+        leading: Container(
+          width: 46,
+          height: 40,
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: accent),
+          ),
+          child: Icon(Icons.photo_library_outlined, color: accent, size: 24),
+        ),
+        title: Text(name),
+        trailing: Icon(name == selected ? Icons.check_circle : Icons.radio_button_unchecked, color: name == selected ? Theme.of(context).colorScheme.primary : null),
+        onTap: () => Navigator.of(context, rootNavigator: true).pop(name),
+      );
+    }
+
+    return ListTile(
+      title: Text(title(context)),
+      subtitle: Text(selected.isEmpty ? 'System colours' : selected),
+      leading: const Icon(Icons.palette_outlined),
+      onTap: () async {
+        final name = await showDialog<String>(
+          context: context,
+          builder: (dialogContext) => SimpleDialog(
+            title: const Text('Gallery theme'),
             children: [
-              for (final option in DisplaySettings.accents.entries)
-                IconButton.filled(
-                  tooltip: option.key,
-                  style: IconButton.styleFrom(backgroundColor: Color(option.value)),
-                  icon: Icon(option.key == selected ? Icons.check : Icons.circle_outlined, color: Colors.white),
-                  onPressed: () {
-                    settings.enableDynamicColor = false;
-                    settings.galleryAccent = option.key;
-                  },
-                ),
+              const Padding(padding: EdgeInsets.fromLTRB(24, 12, 24, 4), child: Text('Modern designs', style: TextStyle(fontWeight: FontWeight.bold))),
+              for (final entry in GalleryThemePreset.modern.entries) option(entry.key, entry.value),
+              const Divider(),
+              const Padding(padding: EdgeInsets.fromLTRB(24, 12, 24, 4), child: Text('Colour themes', style: TextStyle(fontWeight: FontWeight.bold))),
+              for (final entry in GalleryThemePreset.palettes.entries) option(entry.key, entry.value),
+              const Divider(),
+              const Padding(padding: EdgeInsets.fromLTRB(24, 12, 24, 4), child: Text('Original colours', style: TextStyle(fontWeight: FontWeight.bold))),
+              for (final name in DisplaySettings.accents.keys.where((name) => GalleryThemePreset.fromName(name) == null)) option(name, null),
+              if (device.isDynamicColorAvailable)
+                ListTile(title: const Text('System colours'), onTap: () => Navigator.of(dialogContext).pop('')),
             ],
           ),
-        ),
-      ],
+        );
+        if (name == null || !context.mounted) return;
+        if (name.isEmpty) {
+          settings.enableDynamicColor = true;
+          return;
+        }
+        final preset = GalleryThemePreset.fromName(name);
+        if (preset != null) {
+          settings.themeBrightness = preset.brightness;
+          settings.themeColorMode = name == 'Mono' ? AvesThemeColorMode.monochrome : AvesThemeColorMode.polychrome;
+          settings.enableBlurEffect = preset.cardStyle == GalleryCardStyle.glass;
+          settings.setTileLayout(AlbumListPage.routeName, preset.layout);
+          final width = MediaQuery.sizeOf(context).width - MediaQuery.paddingOf(context).horizontal;
+          final extent = preset.layout == TileLayout.list ? 96.0 : ((width - 4 - (preset.columns - 1) * 8) / preset.columns).clamp(60.0, 300.0).toDouble();
+          settings.setTileExtent(AlbumListPage.routeName, extent);
+        }
+        settings.enableDynamicColor = false;
+        settings.galleryAccent = name;
+      },
     );
   }
 }

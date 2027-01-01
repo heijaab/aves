@@ -12,6 +12,7 @@ import 'package:aves/model/filters/covered/tag.dart';
 import 'package:aves/model/filters/filters.dart';
 import 'package:aves/model/grouping/common.dart';
 import 'package:aves/model/settings/settings.dart';
+import 'package:aves/model/settings/gallery_theme.dart';
 import 'package:aves/model/source/album.dart';
 import 'package:aves/model/source/collection_source.dart';
 import 'package:aves/model/source/location/country.dart';
@@ -143,17 +144,24 @@ class CoveredFilterChip<T extends CollectionFilter> extends StatelessWidget {
       chipKey = ValueKey(appInventory.areAppNamesReadyNotifier.value);
     }
     final textScaler = MediaQuery.textScalerOf(context);
-    return AvesFilterChip(
+    final preset = _filter is AlbumBaseFilter ? context.select<Settings, GalleryThemePreset?>((s) => s.galleryTheme) : null;
+    final colors = Theme.of(context).colorScheme;
+    final overlay = preset?.cardStyle == GalleryCardStyle.overlay && colors.brightness == Brightness.dark && !locked;
+    final corner = preset == null ? radius(extent) : Radius.circular(min(preset.radius, extent / 4));
+    final background = overlay ? Colors.black.withValues(alpha: .78) : preset?.cardStyle == GalleryCardStyle.flat ? colors.surface : colors.surfaceContainerLow;
+    final chip = AvesFilterChip(
       key: chipKey,
+      background: preset != null ? background : null,
+      useFilterColor: preset == null,
       filter: _filter,
       showLeading: showText,
       showText: showText,
       allowGenericIcon: false,
       decoration: AvesFilterDecoration(
-        radius: radius(extent),
+        radius: corner,
         widget: Padding(
           padding: EdgeInsets.only(
-            bottom: infoHeight(
+            bottom: overlay ? 0 : infoHeight(
               extent: extent,
               textScaler: textScaler,
               showText: showText,
@@ -196,6 +204,20 @@ class CoveredFilterChip<T extends CollectionFilter> extends StatelessWidget {
       heroType: heroType,
       onTap: onTap,
       onLongPress: null,
+    );
+    if (preset == null) return chip;
+    final raised = preset.cardStyle == GalleryCardStyle.raised;
+    final glass = preset.cardStyle == GalleryCardStyle.glass;
+    if (!raised && !glass) return chip;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.all(corner),
+        boxShadow: [
+          BoxShadow(color: colors.shadow.withValues(alpha: raised ? .20 : .09), blurRadius: raised ? 7 : 4, offset: Offset(0, raised ? 4 : 2)),
+          if (raised) BoxShadow(color: colors.surface.withValues(alpha: .9), blurRadius: 3, offset: const Offset(-2, -2)),
+        ],
+      ),
+      child: chip,
     );
   }
 

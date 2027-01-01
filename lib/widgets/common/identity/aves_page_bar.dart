@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:aves/model/settings/settings.dart';
+import 'package:aves/model/settings/gallery_theme.dart';
 import 'package:aves/theme/durations.dart';
 import 'package:aves/theme/themes.dart';
 import 'package:aves/widgets/aves_app.dart';
@@ -66,6 +67,8 @@ class _AvesPageBarState extends State<AvesPageBar> with RouteAware {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final preset = context.select<Settings, GalleryThemePreset?>((s) => s.galleryTheme);
+    final corners = preset == null ? AvesPageBar.borderRadius : BorderRadius.circular(preset.radius.clamp(12.0, 24.0).toDouble());
     final backgroundColor = theme.appBarTheme.backgroundColor ?? Themes.firstLayerColor(context);
     return ValueListenableBuilder<bool>(
       valueListenable: _isBlurAllowedNotifier,
@@ -78,12 +81,12 @@ class _AvesPageBarState extends State<AvesPageBar> with RouteAware {
             border: Border.all(
               color: theme.dividerColor,
             ),
-            borderRadius: AvesPageBar.borderRadius,
+            borderRadius: corners,
           ),
           margin: widget.margin,
           child: BlurredRRect(
             enabled: blurred,
-            borderRadius: AvesPageBar.borderRadius,
+            borderRadius: corners,
             child: ColoredBox(
               color: effectiveBackgroundColor,
               child: widget.builder(context, widget.child),

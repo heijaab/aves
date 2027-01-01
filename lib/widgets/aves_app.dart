@@ -1,4 +1,5 @@
 import 'package:aves/model/settings/modules/display.dart';
+import 'package:aves/model/settings/gallery_theme.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
@@ -274,15 +275,16 @@ class _AvesAppState extends State<AvesApp> with WidgetsBindingObserver {
                   final (settingsLocale, themeBrightness, enableDynamicColor, palette) = s;
                   return DynamicColorBuilder(
                     builder: (lightScheme, darkScheme) {
-                      final defaultAccent = Color(DisplaySettings.accents[palette] ?? AvesColorsData.defaultAccent.toARGB32());
+                      final preset = enableDynamicColor && device.isDynamicColorAvailable ? null : GalleryThemePreset.fromName(palette);
+                      final defaultAccent = Color(preset?.accent ?? DisplaySettings.accents[palette] ?? AvesColorsData.defaultAccent.toARGB32());
                       Color lightAccent = defaultAccent, darkAccent = defaultAccent;
                       if (enableDynamicColor) {
                         lightAccent = lightScheme?.primary ?? lightAccent;
                         darkAccent = darkScheme?.primary ?? darkAccent;
                       }
                       final knownLocale = KnownLocale.fromBcp47(settingsLocale?.toLanguageTag()) ?? KnownLocale.english;
-                      final lightTheme = Themes.lightTheme(lightAccent, initialized, knownLocale);
-                      final darkTheme = themeBrightness == AvesThemeBrightness.black ? Themes.blackTheme(darkAccent, initialized, knownLocale) : Themes.darkTheme(darkAccent, initialized, knownLocale);
+                      final lightTheme = Themes.lightTheme(lightAccent, initialized, knownLocale, preset: preset);
+                      final darkTheme = themeBrightness == AvesThemeBrightness.black ? Themes.blackTheme(darkAccent, initialized, knownLocale, preset: preset) : Themes.darkTheme(darkAccent, initialized, knownLocale, preset: preset);
                       return Shortcuts(
                         shortcuts: {
                           // handle Android TV remote `select` button (KEYCODE_DPAD_CENTER)

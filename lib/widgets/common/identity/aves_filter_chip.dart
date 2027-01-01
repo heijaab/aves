@@ -8,6 +8,7 @@ import 'package:aves/model/filters/filters.dart';
 import 'package:aves/model/filters/rating.dart';
 import 'package:aves/model/settings/enums/accessibility_animations.dart';
 import 'package:aves/model/settings/settings.dart';
+import 'package:aves/model/settings/gallery_theme.dart';
 import 'package:aves/theme/colors.dart';
 import 'package:aves/theme/icons.dart';
 import 'package:aves/theme/text.dart';
@@ -221,6 +222,7 @@ class _AvesFilterChipState extends State<AvesFilterChip> {
   @override
   Widget build(BuildContext context) {
     final decoration = widget.decoration;
+    final preset = decoration != null && filter is AlbumBaseFilter ? context.select<Settings, GalleryThemePreset?>((s) => s.galleryTheme) : null;
     final chipBackground = widget.background ?? Themes.firstLayerColor(context);
 
     final onTap = widget.onTap != null
@@ -385,8 +387,8 @@ class _AvesFilterChipState extends State<AvesFilterChip> {
                     decoration: BoxDecoration(
                       border: Border.fromBorderSide(
                         BorderSide(
-                          color: widget.useFilterColor ? _outlineColor : context.select<AvesColorsData, Color>((v) => v.neutral),
-                          width: AvesFilterChip.outlineWidth,
+                          color: preset != null ? Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .60) : widget.useFilterColor ? _outlineColor : context.select<AvesColorsData, Color>((v) => v.neutral),
+                          width: preset != null ? .8 : AvesFilterChip.outlineWidth,
                         ),
                       ),
                       borderRadius: borderRadius,

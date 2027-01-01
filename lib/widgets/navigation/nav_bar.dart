@@ -1,6 +1,12 @@
 import 'dart:ui';
 
 import 'package:aves/model/settings/settings.dart';
+import 'package:aves/model/settings/gallery_theme.dart';
+import 'package:aves/widgets/collection/collection_page.dart';
+import 'package:aves/widgets/common/extensions/build_context.dart';
+import 'package:aves/widgets/filter_grids/albums_page.dart';
+import 'package:aves/widgets/h_share.dart';
+import 'package:aves/widgets/settings/settings_page.dart';
 import 'package:aves/model/source/collection_lens.dart';
 import 'package:aves/theme/durations.dart';
 import 'package:aves/theme/icons.dart';
@@ -59,6 +65,8 @@ class _NavBarContentState extends State<NavBarContent> with TickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
+    final preset = context.select<Settings, GalleryThemePreset?>((s) => s.galleryTheme);
+    if (preset != null) return _buildGalleryBar(context);
     final items = context.select<Settings, List<AvesNavItem>>((v) => v.bottomNavigationActions);
     final routingInfo = context.watch<PageRoutingInfo>();
 
@@ -107,6 +115,57 @@ class _NavBarContentState extends State<NavBarContent> with TickerProviderStateM
           ),
         );
       }).toList(),
+    );
+  }
+
+  Widget _buildGalleryBar(BuildContext context) {
+    final route = context.currentRouteName;
+    final colors = Theme.of(context).colorScheme;
+    Widget destination(String label, IconData icon, bool selected, VoidCallback onTap) {
+      return Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: Semantics(
+            selected: selected,
+            button: true,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: selected ? colors.primaryContainer : Colors.transparent,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Icon(icon, size: 21, color: selected ? colors.onPrimaryContainer : colors.onSurfaceVariant),
+                ),
+                const SizedBox(height: 2),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label, maxLines: 1, style: TextStyle(fontSize: 11, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: selected ? colors.primary : colors.onSurfaceVariant)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        destination('Photos', Icons.photo_library_outlined, route == CollectionPage.routeName, () {
+          const AvesNavItem(routeName: CollectionPage.routeName).goTo(context);
+        }),
+        destination('Albums', Icons.folder_copy_outlined, route == AlbumListPage.routeName, () {
+          const AvesNavItem(routeName: AlbumListPage.routeName).goTo(context);
+        }),
+        destination('H Share', Icons.wifi_tethering, false, () => HShare.open()),
+        destination('Settings', Icons.settings_outlined, false, () {
+          const AvesNavItem(routeName: SettingsPage.routeName).goTo(context, topLevel: false);
+        }),
+      ],
     );
   }
 

@@ -1,4 +1,5 @@
 import 'package:aves/model/device.dart';
+import 'package:aves/model/settings/gallery_theme.dart';
 import 'package:aves/model/settings/defaults.dart';
 import 'package:aves_model/aves_model.dart';
 
@@ -25,6 +26,8 @@ mixin DisplaySettings on SettingsAccess {
     'Rose': 0xffd81b60,
     'Violet': 0xff8e24aa,
   };
+
+  GalleryThemePreset? get galleryTheme => enableDynamicColor && device.isDynamicColorAvailable ? null : GalleryThemePreset.fromName(galleryAccent);
 
   String get galleryAccent => getString(SettingKeys.galleryAccentKey) ?? 'Indigo';
 

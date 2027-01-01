@@ -1,3 +1,4 @@
+import 'package:aves/model/settings/gallery_theme.dart';
 import 'package:aves/theme/styles.dart';
 import 'package:aves/widgets/aves_app.dart';
 import 'package:aves/widgets/settings/language/locales.dart';
@@ -43,6 +44,23 @@ class Themes {
   static Color backgroundTextColor(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Color.alphaBlend(colors.surfaceTint, colors.onSurface).withValues(alpha: .5);
+  }
+
+  static ColorScheme _galleryColors(ColorScheme colors, GalleryThemePreset? preset) {
+    if (preset == null) return colors;
+    final preferred = Color(preset.surface);
+    final isDark = colors.brightness == Brightness.dark;
+    final matching = (ThemeData.estimateBrightnessForColor(preferred) == Brightness.dark) == isDark;
+    final surface = matching ? preferred : colors.surface;
+    Color layer(double amount) => Color.alphaBlend(colors.primary.withValues(alpha: amount), surface);
+    return colors.copyWith(
+      surface: surface,
+      surfaceContainerLowest: surface,
+      surfaceContainerLow: layer(isDark ? .07 : .04),
+      surfaceContainer: layer(isDark ? .10 : .07),
+      surfaceContainerHigh: layer(isDark ? .15 : .12),
+      surfaceContainerHighest: layer(isDark ? .20 : .17),
+    );
   }
 
   static final _typography = Typography.material2021(platform: TargetPlatform.android);
@@ -177,9 +195,9 @@ class Themes {
   static const _lightActionIconColor = Color(0xAA000000);
   static const _lightOnSurface = Colors.black;
 
-  static ThemeData lightTheme(Color accentColor, bool deviceInitialized, KnownLocale locale) {
+  static ThemeData lightTheme(Color accentColor, bool deviceInitialized, KnownLocale locale, {GalleryThemePreset? preset}) {
     final onAccent = ColorUtils.textColorOn(accentColor);
-    final colors = ColorScheme.fromSeed(
+    final colors = _galleryColors(ColorScheme.fromSeed(
       seedColor: accentColor,
       brightness: Brightness.light,
       primary: accentColor,
@@ -187,7 +205,7 @@ class Themes {
       secondary: accentColor,
       onSecondary: onAccent,
       onSurface: _lightOnSurface,
-    );
+    ), preset);
     final textTheme = _lightThemeTypo;
     return _baseTheme(colors, deviceInitialized).copyWith(
       // TYPOGRAPHY & ICONOGRAPHY
@@ -276,15 +294,15 @@ class Themes {
     );
   }
 
-  static ThemeData darkTheme(Color accentColor, bool deviceInitialized, KnownLocale locale) {
-    final colors = _darkColorScheme(accentColor);
+  static ThemeData darkTheme(Color accentColor, bool deviceInitialized, KnownLocale locale, {GalleryThemePreset? preset}) {
+    final colors = _galleryColors(_darkColorScheme(accentColor), preset);
     return _baseDarkTheme(colors, deviceInitialized, locale);
   }
 
   // black
 
-  static ThemeData blackTheme(Color accentColor, bool deviceInitialized, KnownLocale locale) {
-    final colors = _darkColorScheme(accentColor).copyWith(
+  static ThemeData blackTheme(Color accentColor, bool deviceInitialized, KnownLocale locale, {GalleryThemePreset? preset}) {
+    final colors = _galleryColors(_darkColorScheme(accentColor), preset).copyWith(
       surface: Colors.black,
     );
     return _baseDarkTheme(colors, deviceInitialized, locale);
