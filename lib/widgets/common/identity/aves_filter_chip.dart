@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:aves/app_mode.dart';
 import 'package:aves/model/covers.dart';
 import 'package:aves/model/filters/coordinate.dart';
+import 'package:aves/model/filters/container/album_group.dart';
 import 'package:aves/model/filters/filters.dart';
 import 'package:aves/model/filters/rating.dart';
 import 'package:aves/model/settings/enums/accessibility_animations.dart';

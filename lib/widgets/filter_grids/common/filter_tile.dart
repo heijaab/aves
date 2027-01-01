@@ -1,5 +1,6 @@
 import 'package:aves/widgets/manual_folders.dart';
 import 'package:aves/model/filters/covered/stored_album.dart';
+import 'package:aves/model/filters/container/album_group.dart';
 import 'package:aves/model/filters/filters.dart';
 import 'package:aves/model/settings/settings.dart';
 import 'package:aves/model/settings/gallery_theme.dart';

@@ -10,7 +10,7 @@ class GalleryThemePreset {
   final double radius;
   final GalleryCardStyle cardStyle;
 
-  const GalleryThemePreset(this.accent, this.surface, {
+  const new(this.accent, this.surface, {
     this.brightness = AvesThemeBrightness.light,
     this.layout = TileLayout.grid,
     this.columns = 2,

@@ -161,7 +161,7 @@ class _NavBarContentState extends State<NavBarContent> with TickerProviderStateM
         destination('Albums', Icons.folder_copy_outlined, route == AlbumListPage.routeName, () {
           const AvesNavItem(routeName: AlbumListPage.routeName).goTo(context);
         }),
-        destination('H Share', Icons.wifi_tethering, false, () => HShare.open()),
+        destination('H Share', Icons.wifi_tethering, false, HShare.open),
         destination('Settings', Icons.settings_outlined, false, () {
           const AvesNavItem(routeName: SettingsPage.routeName).goTo(context, topLevel: false);
         }),
