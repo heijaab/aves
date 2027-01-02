@@ -14,7 +14,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      # The original Maven endpoint for CWAC Document is unavailable.
+      # Compile the upstream v0.5.0 Java sources with the app's AndroidX annotations.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: commonsguy/cwac-document
+          ref: d5a7e56e846faa073023deebdfc2e0cac6c2a944
+          path: vendor/cwac-document
+          persist-credentials: false
       - run: |
+          src=vendor/cwac-document/document/src/main/java/com/commonsware
+          test -f "$src/cwac/document/DocumentFileCompat.java"
+          mkdir -p android/app/src/main/java/com
+          cp -R "$src" android/app/src/main/java/com/
+          sed -i '/implementation(libs.commonsware.cwac)/d' android/app/build.gradle.kts
           javac -encoding UTF-8 -d "$RUNNER_TEMP" android/app/src/main/java/deckers/thibault/aves/FolderCipher.java scripts/FolderCipherCheck.java
           java -cp "$RUNNER_TEMP" deckers.thibault.aves.FolderCipherCheck
           cp flavors/pubspec_libre.lock pubspec.lock
