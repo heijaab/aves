@@ -10,7 +10,6 @@ import 'package:aves/model/source/location/place.dart';
 import 'package:aves/model/source/tag.dart';
 import 'package:aves/services/common/services.dart';
 import 'package:aves/theme/durations.dart';
-import 'package:aves/theme/icons.dart';
 import 'package:aves/utils/android_file_utils.dart';
 import 'package:aves/utils/file_utils.dart';
 import 'package:aves/widgets/about/about_mobile_page.dart';
@@ -18,7 +17,6 @@ import 'package:aves/widgets/about/about_page.dart';
 import 'package:aves/widgets/h_share.dart';
 import 'package:aves/widgets/manual_folders.dart';
 import 'package:aves/widgets/collection/collection_page.dart';
-import 'package:aves/widgets/common/basic/text/outlined.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
 import 'package:aves/widgets/common/extensions/media_query.dart';
 import 'package:aves/widgets/debug/app_debug_page.dart';
@@ -29,8 +27,10 @@ import 'package:aves/widgets/filter_grids/places_page.dart';
 import 'package:aves/widgets/filter_grids/tags_page.dart';
 import 'package:aves/widgets/home/home_page.dart';
 import 'package:aves/widgets/navigation/drawer/collection_nav_tile.dart';
+import 'package:aves/widgets/navigation/drawer/drawer_icons.dart';
 import 'package:aves/widgets/navigation/drawer/page_nav_tile.dart';
 import 'package:aves/widgets/navigation/drawer/tile.dart';
+import 'package:aves/widgets/navigation/duotone.dart';
 import 'package:aves/widgets/navigation/nav_item.dart';
 import 'package:aves/widgets/settings/settings_page.dart';
 import 'package:aves_model/aves_model.dart';
@@ -119,25 +119,17 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final drawerItems = <Widget>[
       _buildHeader(context),
-      ListTile(
-        leading: const Icon(Icons.wifi_tethering),
-        title: const Text('H Share'),
-        onTap: () {
-          Navigator.of(context).pop();
-          HShare.open();
-        },
-      ),
       _buildHomeLink(),
       const ManualFolders(),
       ..._buildTypeLinks(),
       _buildAlbumLinks(context),
       ..._buildPageLinks(context),
       if (settings.enableBin) ...[
-        const Divider(),
+        const Divider(indent: 8, endIndent: 8, height: 20),
         binTile(context),
       ],
       ListTile(
-        leading: const Icon(Icons.info_outline),
+        leading: DrawerArtwork.info,
         title: const Text('Legal notices'),
         onTap: () {
           final navigator = Navigator.of(context);
@@ -146,16 +138,29 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
         },
       ),
       if (!kReleaseMode) ...[
-        const Divider(),
+        const Divider(indent: 8, endIndent: 8, height: 20),
         debugTile,
       ],
     ];
 
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Drawer(
-      child: ListTileTheme.merge(
-        selectedColor: Theme.of(context).colorScheme.primary,
-        horizontalTitleGap: 20,
-        visualDensity: VisualDensity.comfortable,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadiusDirectional.horizontal(end: Radius.circular(24)),
+      ),
+      child: ListTileTheme(
+        data: ListTileTheme.of(context).copyWith(
+          shape: const StadiumBorder(),
+          selectedColor: colors.onPrimaryContainer,
+          selectedTileColor: colors.primaryContainer,
+          contentPadding: const EdgeInsetsDirectional.only(start: 12, end: 16),
+          minLeadingWidth: 28,
+          horizontalTitleGap: 16,
+          titleTextStyle: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+          visualDensity: VisualDensity.comfortable,
+        ),
         child: Selector<MediaQueryData, double>(
           selector: (context, mq) => mq.safeBottomPadding,
           builder: (context, safeBottomPadding, child) {
@@ -165,7 +170,7 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
               controller: _scrollController,
               // key is expected by test driver
               key: const Key('drawer-scrollview'),
-              padding: EdgeInsets.only(bottom: safeBottomPadding),
+              padding: EdgeInsets.fromLTRB(8, 0, 8, safeBottomPadding + 8),
               child: IconTheme(
                 data: iconTheme.copyWith(
                   size: textScaler.scale(iconTheme.size!),
@@ -196,100 +201,101 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
       );
     }
 
-    final colorScheme = Theme.of(context).colorScheme;
-    final onPrimary = colorScheme.onPrimary;
-
-    final drawerButtonStyle = ButtonStyle(
-      padding: WidgetStateProperty.all(const EdgeInsetsDirectional.only(start: 12, end: 16)),
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final shortcutStyle = FilledButton.styleFrom(
+      foregroundColor: colors.onSurface,
+      backgroundColor: colors.surfaceContainerHighest,
+      minimumSize: const Size(0, 36),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      textStyle: theme.textTheme.labelLarge?.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
     );
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      color: colorScheme.primary,
-      child: SafeArea(
-        bottom: false,
-        child: OutlinedButtonTheme(
-          data: OutlinedButtonThemeData(
-            style: ButtonStyle(
-              foregroundColor: WidgetStateProperty.all<Color>(onPrimary),
-              overlayColor: WidgetStateProperty.all<Color>(onPrimary.withValues(alpha: .12)),
-              iconColor: WidgetStateProperty.all<Color>(onPrimary),
-              side: WidgetStateProperty.all<BorderSide>(BorderSide(width: 1, color: onPrimary.withValues(alpha: .24))),
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: .start,
-            children: [
-              const SizedBox(height: 6),
-              Align(
-                alignment: .centerStart,
-                child: Wrap(
-                  spacing: 16,
-                  crossAxisAlignment: .center,
-                  children: [
-                    Image.asset('assets/h_gallery.webp', width: 48, height: 48, excludeFromSemantics: true),
-                    OutlinedText(
-                      textSpans: [
-                        TextSpan(
-                          text: appName,
-                          style: Theme.of(context).textTheme.headlineMedium!.copyWith(
-                            color: Colors.white,
-                            fontSize: 32,
-                            fontWeight: .w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+
+    Widget shortcut(Key key, Widget icon, String label, VoidCallback action) => FilledButton(
+      key: key,
+      style: shortcutStyle,
+      onPressed: action,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          icon,
+          const SizedBox(width: 5),
+          Flexible(child: Text(label, textAlign: TextAlign.center)),
+        ],
+      ),
+    );
+
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 16, 4, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Image.asset('assets/h_gallery.webp', width: 44, height: 44, excludeFromSemantics: true),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    appName,
+                    style: theme.textTheme.headlineMedium?.copyWith(color: colors.onSurface, fontWeight: FontWeight.w700),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    // key is expected by test driver
-                    key: const Key('drawer-about-button'),
-                    onPressed: () => goTo(AboutPage.routeName, (_) => const AboutPage()),
-                    style: drawerButtonStyle,
-                    icon: const Icon(AIcons.info),
-                    label: Text(l10n.drawerAboutButton),
-                  ),
-                  OutlinedButton.icon(
-                    // key is expected by test driver
-                    key: const Key('drawer-settings-button'),
-                    onPressed: () => goTo(SettingsPage.routeName, (_) => const SettingsPage()),
-                    style: drawerButtonStyle,
-                    icon: const Icon(AIcons.settings),
-                    label: Text(l10n.drawerSettingsButton),
-                  ),
-                ],
-              ),
-              FutureBuilder<List<Object>>(
-                future: _profileSwitchFuture,
-                builder: (context, snapshot) {
-                  final flags = snapshot.data;
-                  if (flags == null) return const SizedBox();
+              ],
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 4,
+              children: [
+                shortcut(
+                  const Key('drawer-h-share-button'),
+                  Icon(Icons.wifi_tethering, color: colors.onSurfaceVariant, size: 21),
+                  'H Share',
+                  () {
+                    Navigator.of(context).pop();
+                    HShare.open();
+                  },
+                ),
+                shortcut(
+                  const Key('drawer-about-button'),
+                  const Icon(Icons.info_outline_rounded, color: Color(0xff1879ff), size: 20),
+                  l10n.drawerAboutButton,
+                  () => goTo(AboutPage.routeName, (_) => const AboutPage()),
+                ),
+                shortcut(
+                  const Key('drawer-settings-button'),
+                  const DuotoneIcon(GalleryGlyph.settings, size: 20),
+                  l10n.drawerSettingsButton,
+                  () => goTo(SettingsPage.routeName, (_) => const SettingsPage()),
+                ),
+              ],
+            ),
+            FutureBuilder<List<Object>>(
+              future: _profileSwitchFuture,
+              builder: (context, snapshot) {
+                final flags = snapshot.data;
+                if (flags == null) return const SizedBox();
 
-                  final canRequestInteractAcrossProfiles = flags[0] as bool;
-                  final canSwitchProfile = flags[1] as bool;
-                  final profileSwitchingLabel = flags[2] as String;
-                  if ((!canRequestInteractAcrossProfiles && !canSwitchProfile) || profileSwitchingLabel.isEmpty) return const SizedBox();
+                final canRequestInteractAcrossProfiles = flags[0] as bool;
+                final canSwitchProfile = flags[1] as bool;
+                final profileSwitchingLabel = flags[2] as String;
+                if ((!canRequestInteractAcrossProfiles && !canSwitchProfile) || profileSwitchingLabel.isEmpty) return const SizedBox();
 
-                  return OutlinedButton(
-                    onPressed: () async {
-                      if (canSwitchProfile) {
-                        await appProfileService.switchProfile();
-                      } else {
-                        _profileSwitchPermissionRequested = await appProfileService.requestInteractAcrossProfiles();
-                      }
-                    },
-                    child: Text(profileSwitchingLabel),
-                  );
-                },
-              ),
-              const SizedBox(height: 8),
-            ],
-          ),
+                return OutlinedButton(
+                  onPressed: () async {
+                    if (canSwitchProfile) {
+                      await appProfileService.switchProfile();
+                    } else {
+                      _profileSwitchPermissionRequested = await appProfileService.requestInteractAcrossProfiles();
+                    }
+                  },
+                  child: Text(profileSwitchingLabel),
+                );
+              },
+            ),
+          ],
         ),
       ),
     );
@@ -336,7 +342,7 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
           (filter) => CollectionNavTile(
             // key is expected by test driver
             key: Key('drawer-type-${filter?.key}'),
-            leading: DrawerFilterIcon(filter: filter),
+            leading: DrawerArtwork.filter(filter),
             title: DrawerFilterTitle(filter: filter),
             filters: {filter},
             isSelected: () {
@@ -362,7 +368,7 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
         if (albums.isEmpty) return const SizedBox();
         return Column(
           children: [
-            const Divider(),
+            const Divider(indent: 8, endIndent: 8, height: 20),
             ...albums.map(
               (filter) => AlbumNavTile(
                 filter: filter,
@@ -385,7 +391,7 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
     final source = context.read<CollectionSource>();
     final itemCountFormatter = settings.avesLocale.decimalNumberFormat();
     return [
-      const Divider(),
+      const Divider(indent: 8, endIndent: 8, height: 20),
       ...pageBookmarks.map((route) {
         Widget? trailing;
         switch (route) {
@@ -414,6 +420,7 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
         return PageNavTile(
           // key is expected by test driver
           key: Key('drawer-page-$route'),
+          leading: DrawerArtwork.page(route),
           trailing: trailing,
           navItem: AvesNavItem(routeName: route),
         );
@@ -427,7 +434,7 @@ class _AppDrawerState extends State<AppDrawer> with WidgetsBindingObserver {
 
     const filter = TrashFilter.instance;
     return CollectionNavTile(
-      leading: const DrawerFilterIcon(filter: filter),
+      leading: DrawerArtwork.filter(filter),
       title: const DrawerFilterTitle(filter: filter),
       trailing: Text(formatFileSize(settings.avesLocale, trashSize, round: 0)),
       filters: {filter},

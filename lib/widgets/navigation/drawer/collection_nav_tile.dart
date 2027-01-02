@@ -9,6 +9,7 @@ import 'package:aves/widgets/collection/collection_page.dart';
 import 'package:aves/widgets/common/action_mixins/feedback.dart';
 import 'package:aves/widgets/common/action_mixins/vault_aware.dart';
 import 'package:aves/widgets/common/extensions/build_context.dart';
+import 'package:aves/widgets/navigation/drawer/drawer_icons.dart';
 import 'package:aves/widgets/navigation/drawer/tile.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -74,7 +75,7 @@ class const AlbumNavTile({
     final _filter = filter;
     final storageVolume = _filter is StoredAlbumFilter ? _filter.storageVolume : null;
     return CollectionNavTile(
-      leading: DrawerFilterIcon(filter: _filter),
+      leading: DrawerArtwork.filter(_filter),
       title: DrawerFilterTitle(filter: _filter),
       trailing: storageVolume?.isRemovable ?? false
           ? const Icon(

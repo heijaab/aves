@@ -2,7 +2,7 @@ name: Quality check
 
 on:
   push:
-    branches: [ "develop", "main" ]
+    branches: [hgallery-v23-compact-drawer]
   pull_request:
     branches: [ "develop", "main" ]
     types: [ opened, synchronize, reopened ]

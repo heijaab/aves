@@ -10,6 +10,7 @@ import 'package:aves/widgets/settings/settings_page.dart';
 import 'package:aves/model/source/collection_lens.dart';
 import 'package:aves/theme/durations.dart';
 import 'package:aves/theme/icons.dart';
+import 'package:aves/widgets/navigation/duotone.dart';
 import 'package:aves/widgets/navigation/nav_item.dart';
 import 'package:aves/widgets/navigation/nav_item_state.dart';
 import 'package:material_ui/material_ui.dart';
@@ -121,7 +122,9 @@ class _NavBarContentState extends State<NavBarContent> with TickerProviderStateM
   Widget _buildGalleryBar(BuildContext context) {
     final route = context.currentRouteName;
     final colors = Theme.of(context).colorScheme;
-    Widget destination(String label, IconData icon, bool selected, VoidCallback onTap) {
+    final animate = context.select<Settings, bool>((s) => s.animate);
+
+    Widget destination(String label, Widget icon, bool selected, VoidCallback onTap) {
       return Expanded(
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
@@ -133,18 +136,24 @@ class _NavBarContentState extends State<NavBarContent> with TickerProviderStateM
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+                  duration: animate ? const Duration(milliseconds: 180) : Duration.zero,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
                   decoration: BoxDecoration(
                     color: selected ? colors.primaryContainer : Colors.transparent,
                     borderRadius: BorderRadius.circular(18),
                   ),
-                  child: Icon(icon, size: 21, color: selected ? colors.onPrimaryContainer : colors.onSurfaceVariant),
+                  child: SizedBox.square(dimension: 24, child: Center(child: icon)),
                 ),
                 const SizedBox(height: 2),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(label, maxLines: 1, style: TextStyle(fontSize: 11, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: selected ? colors.primary : colors.onSurfaceVariant)),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: TextStyle(fontSize: 12, height: 1.15, fontWeight: selected ? FontWeight.w700 : FontWeight.w600, color: selected ? colors.primary : colors.onSurfaceVariant),
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -153,18 +162,22 @@ class _NavBarContentState extends State<NavBarContent> with TickerProviderStateM
       );
     }
 
+    Widget page(String label, GalleryGlyph icon, AvesNavItem item) {
+      final selected = route == item.routeName;
+      return destination(
+        label,
+        DuotoneIcon(icon, size: 24),
+        selected,
+        () => item.goTo(context),
+      );
+    }
+
     return Row(
       children: [
-        destination('Photos', Icons.photo_library_outlined, route == CollectionPage.routeName, () {
-          const AvesNavItem(routeName: CollectionPage.routeName).goTo(context);
-        }),
-        destination('Albums', Icons.folder_copy_outlined, route == AlbumListPage.routeName, () {
-          const AvesNavItem(routeName: AlbumListPage.routeName).goTo(context);
-        }),
-        destination('H Share', Icons.wifi_tethering, false, HShare.open),
-        destination('Settings', Icons.settings_outlined, false, () {
-          const AvesNavItem(routeName: SettingsPage.routeName).goTo(context, topLevel: false);
-        }),
+        page('Photos', GalleryGlyph.photos, const AvesNavItem(routeName: CollectionPage.routeName)),
+        page('Albums', GalleryGlyph.albums, const AvesNavItem(routeName: AlbumListPage.routeName)),
+        destination('H Share', Icon(Icons.wifi_tethering, size: 21, color: colors.onSurfaceVariant), false, HShare.open),
+        page('Settings', GalleryGlyph.settings, const AvesNavItem(routeName: SettingsPage.routeName)),
       ],
     );
   }
